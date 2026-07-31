@@ -23,14 +23,45 @@ function envInt(name: string, fallback: number): number {
   return parsed;
 }
 
+// Échoue bruyamment plutôt que de coercer : une valeur mal orthographiée qui
+// retomberait silencieusement sur `false` désactiverait le flag Secure du cookie
+// de session en production.
+function envBool(name: string, fallback: boolean): boolean {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === 'true' || normalized === '1') return true;
+  if (normalized === 'false' || normalized === '0') return false;
+  throw new Error(
+    `Variable d'environnement ${name} invalide : "${raw}" n'est pas un booléen (true/false/1/0)`,
+  );
+}
+
+const nodeEnv = envStr('NODE_ENV', 'development');
+
+export const isProduction = nodeEnv === 'production';
+
 export const config = {
-  nodeEnv: envStr('NODE_ENV', 'development'),
+  nodeEnv,
   // Défaut volontairement sur la loopback : le process n'est jamais exposé
   // directement, c'est le reverse proxy qui porte le TLS et la façade publique.
+  // ⚠️ En conteneur derrière Traefik, il FAUT passer HOST=0.0.0.0 : depuis un
+  // autre conteneur, la loopback n'est pas joignable.
   host: envStr('HOST', '127.0.0.1'),
   port: envInt('PORT', 3000),
   logLevel: envStr('LOG_LEVEL', 'info'),
   staticDir: path.resolve(envStr('STATIC_DIR', path.join(repoRoot, 'dist'))),
-} as const;
 
-export const isProduction = config.nodeEnv === 'production';
+  // Flag `Secure` du cookie de session — consommé en phase 2.
+  //
+  // Piloté par l'environnement et NON par `request.protocol` / X-Forwarded-Proto,
+  // bien que `trustProxy` rende ce dernier disponible : cet en-tête est falsifiable
+  // par quiconque atteint le process sans passer par Traefik, et surtout un cookie
+  // de session qui perdrait silencieusement son `Secure` en production serait une
+  // régression invisible. L'environnement, lui, échoue de façon déterministe.
+  //
+  // Défaut : actif en production, inactif ailleurs — en dev le front est servi sur
+  // http://localhost:5173, où un cookie `Secure` serait purement et simplement
+  // refusé par le navigateur.
+  cookieSecure: envBool('COOKIE_SECURE', isProduction),
+} as const;

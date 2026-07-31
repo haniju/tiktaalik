@@ -61,68 +61,87 @@ Deux points de conception à ne pas défaire :
   n'apporterait rien et avalerait `/auth/callback` en phase 2. `GET /auth/callback` doit
   renvoyer 404 tant que la phase 2 n'est pas faite — c'est le comportement attendu, pas un bug.
 
+## Sécurité des cookies (`Secure`)
+
+Le flag `Secure` du cookie de session est piloté par `config.cookieSecure`, dérivé de
+l'environnement — **pas** de `request.protocol` / `X-Forwarded-Proto`, bien que `trustProxy`
+rende ce dernier disponible.
+
+Deux raisons : cet en-tête est falsifiable par quiconque atteint le process sans passer par
+Traefik, et surtout un cookie de session qui perdrait silencieusement son `Secure` en
+production serait une régression invisible. L'environnement, lui, échoue de façon
+déterministe.
+
+| Contexte | `NODE_ENV` | `cookieSecure` | Pourquoi |
+|---|---|---|---|
+| Dev (`http://localhost:5173`) | `development` | `false` | Un cookie `Secure` serait refusé par le navigateur en clair |
+| Production (derrière Traefik) | `production` | `true` | Trafic public réellement en HTTPS |
+
+`COOKIE_SECURE` force explicitement la valeur dans les deux sens. Une valeur non booléenne
+lève une erreur au démarrage plutôt que de retomber sur `false`.
+
+**Vérifier en local** (le serveur doit être compilé) :
+
+```bash
+cd server
+node -e "import('./dist/config.js').then(m => console.log('cookieSecure =', m.config.cookieSecure))"
+#                                   → false
+NODE_ENV=production node -e "…"     → true
+COOKIE_SECURE=true node -e "…"      → true   (override en dev)
+```
+
 ## Déploiement
 
 Remplace le push FTP de `deploy-beta.sh` pour ce domaine : l'hébergement statique
 Pulseheberg ne peut pas faire tourner de process Node.
 
-⚠️ Les fragments ci-dessous sont des **exemples à adapter** — le reverse proxy réel de la
-machine hôte n'est pas encore connu.
+Le reverse proxy réel est **Traefik v3.7.9**, configuré par labels Docker Compose. Il n'y a
+donc **aucune configuration de reverse proxy à écrire séparément** — pas de fichier nginx,
+pas d'unité systemd : le conteneur se déclare lui-même auprès de Traefik.
 
-### systemd
+### Traefik
 
-```ini
-# /etc/systemd/system/tiktaalik.service
-[Unit]
-Description=Tiktaalik BFF
-After=network.target
+`X-Forwarded-Proto` est transmis automatiquement par Traefik, sans configuration
+supplémentaire de son côté. **Rien à faire sur Traefik.** Le point d'attention réel est
+côté application : `trustProxy: true` doit être actif sur l'instance Fastify, sinon
+l'en-tête est ignoré par défaut et la détection HTTPS échoue malgré un proxy correct.
+C'est fait dans `src/app.ts`, ne pas le retirer.
 
-[Service]
-Type=simple
-User=tiktaalik
-WorkingDirectory=/srv/tiktaalik/server
-EnvironmentFile=/srv/tiktaalik/server/.env
-ExecStart=/usr/bin/node dist/index.js
-Restart=on-failure
-RestartSec=5
-# Le code gère SIGTERM et laisse les requêtes en vol se terminer.
-KillSignal=SIGTERM
-TimeoutStopSec=20
-
-[Install]
-WantedBy=multi-user.target
+```yaml
+services:
+  tiktaalik:
+    # image / build : voir « Reste à faire » ci-dessous
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      # ⚠️ Obligatoire en conteneur : le défaut 127.0.0.1 rendrait le service
+      # injoignable depuis Traefik, qui vit dans un autre conteneur.
+      HOST: 0.0.0.0
+      PORT: 3000
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.tiktaalik.rule=Host(`tiktaalikbeta.haniju.fr`)"
+      - "traefik.http.routers.tiktaalik.entrypoints=websecure"
+      - "traefik.http.routers.tiktaalik.tls.certresolver=letsencrypt"
+      # Doit correspondre à PORT ci-dessus.
+      - "traefik.http.services.tiktaalik.loadbalancer.server.port=3000"
 ```
 
-### nginx
+Deux pièges qui se manifestent par un « service indisponible » plutôt que par une erreur
+explicite : `HOST=0.0.0.0` (sans quoi le process n'écoute que sur la loopback du conteneur),
+et `loadbalancer.server.port` désaccordé de `PORT`.
 
-```nginx
-server {
-    listen 443 ssl http2;
-    server_name tiktaalikbeta.haniju.fr;
-
-    # ... certificats ...
-
-    location / {
-        proxy_pass http://127.0.0.1:3000;
-        proxy_http_version 1.1;
-        proxy_set_header Host              $host;
-        proxy_set_header X-Real-IP         $remote_addr;
-        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
-        # Requis : le serveur a trustProxy activé et en dépend pour reconstruire
-        # l'URL publique https (cookies Secure + redirect URI exacte, phase 2).
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-}
-```
-
-Vérifier aussi que les extensions `svg`/`svgz` sont bien servies (piège déjà rencontré côté
-Plesk/nginx : 404 sur les icônes sinon).
-
-### Séquence
+### Build
 
 ```bash
 npm ci && npm run build              # front → dist/
 npm --prefix server ci
 npm run server:build                 # BFF  → server/dist/
-sudo systemctl restart tiktaalik
 ```
+
+### Reste à faire
+
+Le `Dockerfile` n'est pas écrit : il engage des choix (image de base, build dans l'image ou
+artefacts copiés, emplacement du volume SQLite en phase 3) qui n'ont pas encore été
+tranchés. Le bloc Compose ci-dessus est donc complet côté routage, mais pas encore
+exécutable tel quel.

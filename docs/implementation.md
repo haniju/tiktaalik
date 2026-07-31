@@ -50,7 +50,8 @@ Un process Fastify (`server/`, package.json séparé) sert **à la fois** le `di
 Points de conception à ne pas défaire :
 
 - Les routes API sont enregistrées **avant** `@fastify/static`, dont la route wildcard capturerait sinon `/api/*`.
-- `trustProxy: true` est requis : derrière le reverse proxy, `request.protocol` vaudrait sinon `http` (le saut interne), ce dont dépendent les cookies `Secure` et la reconstruction de la redirect URI exacte en phase 2.
+- `trustProxy: true` est requis : derrière le reverse proxy, `request.protocol` vaudrait sinon `http` (le saut interne), ce dont dépend la reconstruction de la redirect URI exacte en phase 2. Vérifié : avec `X-Forwarded-Proto: https`, `request.protocol` vaut bien `https` ; sans l'en-tête, `http`.
+- **Le flag `Secure` du cookie de session ne dérive PAS de `request.protocol`** mais de `config.cookieSecure` (dérivé de `NODE_ENV`, forçable via `COOKIE_SECURE`). `X-Forwarded-Proto` est falsifiable par quiconque atteint le process sans passer par le proxy, et un cookie perdant silencieusement son `Secure` en production serait une régression invisible ; l'environnement échoue de façon déterministe. En dev (`http://localhost:5173`) il vaut `false`, sinon le navigateur refuserait le cookie.
 - `@fastify/static` est en **v10 minimum** — les v8/v9 portent 4 CVE haute sévérité, dont un contournement de route guard par séparateurs de chemin encodés, qui ferait sauter le contrôle d'appartenance de la phase 3.
 
 **Dev** : deux process, mais une seule origine côté navigateur. Vite (`:5173`) proxifie `/api` et `/auth` vers le BFF (`:3000`) via `server.proxy` dans `vite.config.ts`, ce qui reproduit la topologie de prod tout en gardant le HMR. Toujours ouvrir `:5173`. Conséquence : la redirect URI de dev est `http://localhost:5173/auth/callback`.
