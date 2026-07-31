@@ -33,6 +33,30 @@ Navigation gérée par `react-router-dom` v6 avec `HashRouter` :
 
 **Pourquoi HashRouter** : compatible PWA standalone + service worker sans config serveur (Plesk/nginx). Pas besoin de fallback `index.html` côté serveur.
 
+**Corollaire côté BFF** : comme les routes applicatives vivent dans le fragment, le serveur ne les reçoit jamais. Il ne doit donc **pas** poser de catch-all renvoyant `index.html` — un tel fallback avalerait `/auth/callback` et lui renverrait la page en cache au lieu de la réponse portant le code d'autorisation. Voir `server/README.md`.
+
+---
+
+## Backend (BFF Node)
+
+> Phase 1 uniquement — OIDC et S3 à venir. Voir `server/README.md` pour le détail et le déploiement.
+
+Un process Fastify (`server/`, package.json séparé) sert **à la fois** le `dist/` du front et l'API, sur une origine unique.
+
+**Pourquoi une origine unique** : c'est ce qui rend le cookie de session first-party. Front et API sur deux sous-domaines imposeraient `SameSite=None`, mal supporté en PWA standalone et sous protections anti-tracking.
+
+**Pourquoi un `package.json` séparé** : les dépendances serveur ne doivent pas entrer dans le graphe Vite, où s'applique la cible `es2018` / Chrome 69. Le `tsconfig.json` racine (`include: ["src"]`) ignore déjà `server/`.
+
+Points de conception à ne pas défaire :
+
+- Les routes API sont enregistrées **avant** `@fastify/static`, dont la route wildcard capturerait sinon `/api/*`.
+- `trustProxy: true` est requis : derrière le reverse proxy, `request.protocol` vaudrait sinon `http` (le saut interne), ce dont dépendent les cookies `Secure` et la reconstruction de la redirect URI exacte en phase 2.
+- `@fastify/static` est en **v10 minimum** — les v8/v9 portent 4 CVE haute sévérité, dont un contournement de route guard par séparateurs de chemin encodés, qui ferait sauter le contrôle d'appartenance de la phase 3.
+
+**Dev** : deux process, mais une seule origine côté navigateur. Vite (`:5173`) proxifie `/api` et `/auth` vers le BFF (`:3000`) via `server.proxy` dans `vite.config.ts`, ce qui reproduit la topologie de prod tout en gardant le HMR. Toujours ouvrir `:5173`. Conséquence : la redirect URI de dev est `http://localhost:5173/auth/callback`.
+
+**Piège Vitest** : l'`exclude` de `vite.config.ts` utilise des globs récursifs (`**/node_modules/**`) et non `'node_modules'`, qui ne matchait que la racine et laissait Vitest explorer `server/node_modules` (594 fichiers de test parasites, 85 s de run).
+
 ---
 
 ## State & Persistence

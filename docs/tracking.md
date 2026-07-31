@@ -10,6 +10,35 @@
 | `dev` | main | Branche de développement active |
 | `refactor/sketchscreen-decomp` | main | COMPLETE — mergé dans main |
 | `feat/unified-color-picker` | refactor/sketchscreen-decomp | COMPLETE — mergé dans main via dev |
+| `feat/backend-s3-oidc` | dev | EN COURS — backend S3 + auth OIDC (phase 1/5 faite) |
+
+## En cours
+
+### Backend S3 + OIDC (branche `feat/backend-s3-oidc`, 2026-08-01)
+
+Sortie du stockage navigateur vers un BFF Node auto-hébergé, avec authentification Authentik.
+
+**Décisions d'architecture actées** :
+
+| Sujet | Décision |
+|---|---|
+| Hébergement | BFF auto-hébergé à côté de Garage, **même origine** que le front (`tiktaalikbeta.haniju.fr`) |
+| Métadonnées | SQLite (index, ordre, propriétaire, sessions) + S3 pour les payloads |
+| Cible | Android uniquement — iOS/Safari hors périmètre |
+| Utilisateurs | Plusieurs comptes, dessins strictement privés, pas de partage |
+| Jetons | Pattern BFF : jamais exposés au navigateur, cookie de session opaque |
+
+**Phasage** :
+
+1. ✅ Squelette BFF — Fastify, statique, `/api/health`, proxy Vite, déploiement documenté
+2. ⬜ OIDC — `openid-client` v6, PKCE S256, session 30 j glissante, refresh paresseux interne
+3. ⬜ S3 + SQLite — CRUD dessins/images sur Garage, cloisonnement par `sub`, soft delete
+4. ⬜ Bascule front — IndexedDB en réplique + outbox, `navigator.storage.persist()`, upload one-shot de l'existant
+5. ⬜ Durcissement PWA — `navigateFallbackDenylist`, tests hors ligne en standalone
+
+**Conséquence** : `deploy-beta.sh` (push FTP vers Pulseheberg) devient caduc pour ce domaine — l'hébergement statique ne peut pas faire tourner de process Node.
+
+**En attente** : Secret Access Key S3 (bloquant phase 3) ; identité du reverse proxy de la machine hôte ; rotation du client secret Authentik après mise en place.
 
 ## Phases complétées
 

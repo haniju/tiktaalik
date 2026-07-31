@@ -18,11 +18,21 @@ export default defineConfig([
   },
   tseslint.configs.recommended,
   {
-    files: ["**/*.{ts,tsx}"],
+    files: ["src/**/*.{ts,tsx}", "tests/**/*.ts"],
     plugins: { "react-hooks": reactHooks },
     rules: {
       "react-hooks/rules-of-hooks": "error",
       "react-hooks/exhaustive-deps": "warn",
     },
+  },
+  // Le BFF tourne sous Node : globales Node, et surtout pas les règles React.
+  {
+    files: ["server/**/*.ts"],
+    languageOptions: {
+      globals: globals.node,
+    },
+  },
+  {
+    ignores: ["dist/**", "server/dist/**"],
   },
 ]);
