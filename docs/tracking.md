@@ -10,11 +10,15 @@
 | `dev` | main | Branche de développement active |
 | `refactor/sketchscreen-decomp` | main | COMPLETE — mergé dans main |
 | `feat/unified-color-picker` | refactor/sketchscreen-decomp | COMPLETE — mergé dans main via dev |
-| `feat/backend-s3-oidc` | dev | EN COURS — backend S3 + auth OIDC (phase 1/5 faite) |
+| `feat/backend-s3-oidc` | dev | COMPLETE — phase 1/5 mergée dans `dev` le 2026-12-17 (PR #2), branche supprimée |
 
 ## En cours
 
-### Backend S3 + OIDC (branche `feat/backend-s3-oidc`, 2026-08-01)
+### Backend S3 + OIDC (phase 1 livrée, phases 2-5 à venir)
+
+**Branche de travail** : terminée et supprimée. La suite se fera sur de nouvelles branches
+issues de `dev`. La production (`archipels4`) suit désormais `dev`.
+
 
 Sortie du stockage navigateur vers un BFF Node auto-hébergé, avec authentification Authentik.
 
