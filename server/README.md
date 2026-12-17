@@ -139,9 +139,24 @@ npm --prefix server ci
 npm run server:build                 # BFF  → server/dist/
 ```
 
+### Image Docker
+
+`Dockerfile` et `docker-compose.yml` sont à la racine du dépôt et exécutables tels quels
+(le bloc Compose ci-dessus en est un extrait, limité au routage). Choix tranchés :
+
+- **Debian slim, pas Alpine** — `better-sqlite3` (phase 3) ne publie des binaires
+  précompilés que pour glibc ; sur musl il faudrait embarquer python3 et une toolchain C++.
+- **Build dans l'image**, en deux étapes : l'étape finale ne reçoit que `dist/`,
+  `server/dist/` et les dépendances de production.
+- **Volume SQLite sur `/app/data`**, accordé au défaut relatif `DATABASE_PATH=./data/…`
+  (le process démarre depuis `/app`). Le dossier est créé *dans l'image* et attribué à
+  `node` : sans cela Docker monterait le volume nommé en `root:root`, illisible en
+  écriture pour le process.
+
+La structure `dist/` + `server/dist/` au même niveau doit être préservée : `config.ts`
+résout le dossier statique en remontant de deux crans depuis `server/dist`.
+
 ### Reste à faire
 
-Le `Dockerfile` n'est pas écrit : il engage des choix (image de base, build dans l'image ou
-artefacts copiés, emplacement du volume SQLite en phase 3) qui n'ont pas encore été
-tranchés. Le bloc Compose ci-dessus est donc complet côté routage, mais pas encore
-exécutable tel quel.
+Repasser `env_file` en obligatoire (`required: true`) dès la phase 2 : un secret OIDC
+manquant doit empêcher le démarrage, pas se traduire par un défaut silencieux.

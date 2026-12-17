@@ -34,7 +34,12 @@ RUN npm --prefix server ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/server/dist ./server/dist
 
-# Le volume de données (SQLite, phase 3) doit appartenir à l'uid 1000.
+# Le point de montage doit exister DANS L'IMAGE et appartenir à `node` (uid 1000).
+# Docker recopie le propriétaire du chemin de l'image sur le volume nommé lors de
+# son initialisation ; si le chemin est absent, il crée un dossier root:root que
+# le process ne peut pas écrire — SQLITE_CANTOPEN en phase 3, sans lien évident
+# avec sa cause.
+RUN mkdir -p /app/data && chown node:node /app/data
 USER node
 
 EXPOSE 3000

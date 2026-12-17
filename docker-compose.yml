@@ -25,7 +25,12 @@ services:
 
     env_file:
       # Secrets OIDC et S3 — jamais dans ce fichier, jamais dans l'image.
-      - ./server/.env
+      # `required: false` : en phase 1 toutes les variables ont un défaut
+      # utilisable, le fichier n'existe pas encore et son absence ne doit pas
+      # empêcher le démarrage. À repasser en obligatoire dès la phase 2, où un
+      # secret OIDC manquant doit au contraire échouer bruyamment.
+      - path: ./server/.env
+        required: false
 
     volumes:
       # SQLite (sessions dès la phase 2, métadonnées en phase 3).
