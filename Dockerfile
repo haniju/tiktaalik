@@ -18,7 +18,12 @@ WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci
 COPY server/package.json server/package-lock.json ./server/
-RUN npm --prefix server ci
+# `--ignore-scripts` : cette étape ne fait que compiler du TypeScript, elle
+# n'exécute jamais better-sqlite3. Sans cette option, npm lancerait node-gyp
+# pour le compiler — et il n'y a ni python3 ni toolchain C++ ici, volontairement
+# (ils sont dans l'étape `deps`, dont le résultat seul entre dans l'image).
+# Les déclarations de types restent installées : `tsc` a tout ce qu'il lui faut.
+RUN npm --prefix server ci --ignore-scripts
 
 COPY . .
 RUN npm run build && npm run server:build
