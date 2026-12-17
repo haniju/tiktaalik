@@ -33,7 +33,7 @@ Sortie du stockage navigateur vers un BFF Node auto-hébergé, avec authentifica
 1. ✅ Squelette BFF — Fastify, statique, `/api/health`, proxy Vite, déploiement documenté
 2. ⬜ OIDC — `openid-client` v6, PKCE S256, session 30 j glissante, refresh paresseux interne
 3. ⬜ S3 + SQLite — CRUD dessins/images sur Garage, cloisonnement par `sub`, soft delete
-4. ⬜ Bascule front — IndexedDB en réplique + outbox, `navigator.storage.persist()`, upload one-shot de l'existant
+4. ⬜ Bascule front — IndexedDB en réplique + outbox, upload one-shot de l'existant. `navigator.storage.persist()` **déjà fait** (avancé hors phase le 2026-12-17 suite à la perte de dessins, voir Issues connues)
 5. ⬜ Durcissement PWA — `navigateFallbackDenylist`, tests hors ligne en standalone
 
 **Conséquence** : `deploy-beta.sh` (push FTP vers Pulseheberg) devient caduc pour ce domaine — l'hébergement statique ne peut pas faire tourner de process Node.
@@ -155,8 +155,19 @@ Diagnostic et nettoyage de la dette technique documentée :
 
 ## Issues connues
 
+- **Perte de dessins sur terminal beta (2026-12-17) — cause identifiée, atténuée.** Tous les dessins ont disparu de la Home sur un terminal Android en PWA, sans mise à jour récente de l'app. Diagnostic via `navigator.storage.estimate()` : `indexedDB: 1761` octets (base vide) contre `caches: 1178624` — la base a été évincée par le système, pas un échec de lecture. Données non récupérables (IndexedDB n'a ni corbeille ni journal). Cause : `navigator.storage.persist()` n'était jamais appelé ⇒ stockage *best-effort*. Corrigé par `requestPersistentStorage()` + remontée visible des erreurs de lecture. **Reste à faire** : export/import JSON de la bibliothèque, seul filet réel — reporté après la connexion S3 Archipels4.
 - Pinch zoom pendant édition texte sort du mode editing — limitation connue, différée
 - ESLint 14 erreurs restantes (`no-unused-vars`, `no-empty`, `no-explicit-any` dans useToolState) — pre-existantes, à traiter progressivement
+
+## Dette durabilité (critères non satisfaits)
+
+Référence : `docs/behavior.md` § « Durabilité & stabilité des données », table de correspondance dans `docs/implementation.md` § « Durabilité & stabilité — critères et mécanismes ».
+
+- **D9 copie hors appareil** — stockage mono-terminal, point de défaillance unique. Couvert par les phases 2-3 du backend S3 + OIDC.
+- **D10 export/import de la bibliothèque** — aucun format restaurable (l'export multi-format produit des images). Reporté après la connexion S3 Archipels4.
+- **D11 vérification d'intégrité** — pas de détection de bibliothèque partiellement corrompue.
+- **D7 quota (partiel)** — `estimateStorageAvailable()` ne garde que l'import d'images ; `dbPutDrawing` peut échouer sur quota sans message dédié.
+- **D3 dégradation annoncée (partiel)** — un refus de `persist()` part en `console.warn` seulement, l'utilisateur n'en sait rien.
 
 ## Cibles d'architecture (décisions en attente)
 

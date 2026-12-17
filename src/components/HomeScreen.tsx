@@ -62,6 +62,7 @@ export function HomeScreen() {
   const drawingOrder = useDrawingOrder();
   const [drawings, setDrawings] = useState<Drawing[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [renameTarget, setRenameTarget] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
@@ -73,12 +74,26 @@ export function HomeScreen() {
   const galerieRef = useRef<HTMLDivElement>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    storage.getAll().then(all => {
-      setDrawings(drawingOrder.applyOrder(all));
-      setLoading(false);
-    });
+  // Chargement de la bibliothèque. Une erreur de lecture (base verrouillée,
+  // quota, IndexedDB indisponible) ne doit JAMAIS se présenter comme une
+  // galerie vide : l'utilisateur croirait ses dessins perdus et créerait
+  // par-dessus.
+  const loadDrawings = useCallback(() => {
+    setLoading(true);
+    setLoadError(false);
+    storage.getAll()
+      .then(all => setDrawings(drawingOrder.applyOrder(all)))
+      .catch(e => {
+        console.error('[home] lecture de la bibliothèque impossible', e);
+        setLoadError(true);
+      })
+      .finally(() => setLoading(false));
+    // storage et drawingOrder sont recréés à chaque rendu : les mettre en
+    // dépendances relancerait le chargement en boucle.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => { loadDrawings(); }, [loadDrawings]);
 
 
   // PWA install — abonnement au store global (l'événement peut avoir été capturé
@@ -214,6 +229,15 @@ export function HomeScreen() {
       {loading ? (
         <div style={styles.empty}>
           <p style={styles.emptyText}>Chargement…</p>
+        </div>
+      ) : loadError ? (
+        <div style={styles.empty}>
+          <p style={styles.emptyText}>Impossible de lire tes dessins</p>
+          <p style={styles.emptySubText}>
+            Le stockage de l'appareil n'a pas répondu. Tes dessins ne sont pas
+            forcément perdus : ne crée rien par-dessus, réessaie d'abord.
+          </p>
+          <button style={styles.newBtnLarge} onClick={loadDrawings}>Réessayer</button>
         </div>
       ) : drawings.length === 0 ? (
         <div style={styles.empty}>
@@ -379,6 +403,7 @@ const styles: Record<string, React.CSSProperties> = {
   newBtn: { background: '#e63946', border: 'none', borderRadius: 10, padding: '8px 16px', color: '#fff', fontWeight: 700, fontSize: 14, cursor: 'pointer' },
   empty: { flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16 },
   emptyText: { color: '#aaa', fontSize: 16 },
+  emptySubText: { color: '#888', fontSize: 13, lineHeight: 1.45, textAlign: 'center', maxWidth: 280, margin: 0 },
   newBtnLarge: { background: '#e63946', border: 'none', borderRadius: 12, padding: '12px 28px', color: '#fff', fontWeight: 700, fontSize: 16, cursor: 'pointer' },
   galerie: { flex: 1, display: 'flex', flexWrap: 'wrap', gap: 12, padding: 12, overflowY: 'scroll', alignContent: 'start' },
   vignette: {

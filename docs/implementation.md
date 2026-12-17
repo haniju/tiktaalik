@@ -62,6 +62,31 @@ Points de conception à ne pas défaire :
 
 ## State & Persistence
 
+### Durabilité & stabilité — critères et mécanismes
+
+`docs/behavior.md` § « Durabilité & stabilité des données » énonce les exigences (D1–D11, S1–S5) de façon tech-agnostique. Table de correspondance avec le code :
+
+| Critère | Mécanisme | Où |
+|---|---|---|
+| D1 relecture garantie | IndexedDB, écritures transactionnelles | `src/utils/db.ts` |
+| D2 stockage durable | `requestPersistentStorage()` au montage | `src/utils/persistentStorage.ts`, `App.tsx` |
+| D3 dégradation annoncée | `console.warn` si `denied`/`unsupported` — **pas encore remonté à l'UI** | `App.tsx` |
+| D4 perte bornée | autosave debounce 4 s + save immédiat sur sortie | `useAutosave` |
+| D5 isolation des écritures | un enregistrement par dessin (`keyPath: 'id'`), jamais de blob global | `db.ts` store `drawings` |
+| D6 migration non destructive | flag `idb_migrated` posé **après** écriture ; nettoyage localStorage ensuite | `migrateFromLocalStorage()` |
+| D7 quota | ⚠️ **partiel** — `estimateStorageAvailable()` (marge 5 Mo) n'est appelé que sur l'import d'image ; `dbPutDrawing` n'est pas protégé et un save peut échouer sur quota | `db.ts`, `imageStorage.ts:62` |
+| D8 intégrité images | `Drawing.imageKeys` + rattrapage des orphelins au mount | `SketchScreen`, `useAutosave` |
+| S1 vide ≠ illisible | 3 états de rendu (`loading` / `loadError` / vide) + Réessayer | `HomeScreen` |
+| S2 échec visible | `getAll()` laisse remonter l'erreur (pas de `catch → []`) | `useDrawingStorage` |
+| S3 reprise d'écran | `HashRouter`, route dans l'URL | `App.tsx` |
+| S4 restauration contexte | `Drawing.session` (view, outil, palettes) | voir § DrawingSession |
+| S5 compat Android 9 | `build.target: 'es2018'`, pas d'API hors Chrome 69 | `vite.config.ts` |
+| **D9** copie hors appareil | ❌ absent — chantier backend S3, phases 2-3 | `docs/tracking.md` |
+| **D10** export/import bibliothèque | ❌ absent — l'export multi-format produit des images, pas des données | — |
+| **D11** vérification d'intégrité | ❌ absent | — |
+
+**Règle pour toute évolution** : une modification du stockage qui ne peut pas être rattachée à un critère de cette table, ou qui en affaiblit un, doit être justifiée explicitement. Les deux pièges déjà rencontrés — stockage non marqué durable (D2) et erreur de lecture avalée (S2) — ont coûté une bibliothèque complète.
+
 ### IndexedDB (données lourdes)
 
 Les dessins et images sont stockés dans **IndexedDB** (base `tiktaalik_db`, version 1) pour bénéficier d'un quota de centaines de Mo (vs ~5-10 Mo en localStorage). Deux object stores :
@@ -91,6 +116,26 @@ Au premier lancement après la mise à jour, `App.tsx` appelle `migrateFromLocal
 5. Supprime les anciennes clés pour libérer l'espace localStorage
 
 Idempotent : si interrompu, le flag n'est pas posé, la migration recommence au prochain lancement. Un écran « Migration en cours… » s'affiche pendant l'opération.
+
+### Persistance du stockage (anti-éviction)
+
+`src/utils/persistentStorage.ts` expose `requestPersistentStorage(): Promise<'persisted' | 'denied' | 'unsupported'>`, appelé une fois au montage de `App.tsx`.
+
+**Pourquoi** : sans `navigator.storage.persist()`, IndexedDB est en mode *best-effort* — Android/Chrome purge la base sans prévenir sous pression de stockage, et un nettoyage de cache système suffit. Constaté en production sur un terminal beta : base vidée (`usageDetails.indexedDB` retombé à 1761 octets, soit une base vide), tous les dessins perdus, sans aucune mise à jour de l'app en cause.
+
+Détails :
+- `persisted()` est interrogé avant `persist()` — permission déjà accordée ⇒ pas de nouvelle demande.
+- Les deux méthodes sont testées par `typeof` : présentes depuis Chrome 55, mais absentes en contexte non sécurisé (contrainte Android 9 / Chrome 69).
+- Le résultat ne bloque pas le rendu ; un échec est seulement journalisé en `console.warn`.
+- Ce n'est **pas** une garantie : la permission peut être refusée en onglet simple. Un export manuel reste le seul vrai filet (non implémenté, voir `tracking.md`).
+
+### Ne jamais avaler une erreur de lecture
+
+`useDrawingStorage.getAll()` laisse **volontairement** remonter l'erreur au lieu de renvoyer `[]`. Un `catch { return [] }` rend « base vide » et « base illisible » indiscernables : la galerie affiche « Aucun dessin » et l'utilisateur crée par-dessus des données peut-être intactes.
+
+`HomeScreen` distingue donc trois états de rendu — `loading`, `loadError`, puis `drawings.length === 0` — via `loadDrawings` (un `useCallback` réutilisé par l'effet de montage et par le bouton Réessayer). Ses dépendances sont volontairement vides : `storage` et `drawingOrder` sont recréés à chaque rendu et les déclarer relancerait le chargement en boucle (`eslint-disable` explicite sur place).
+
+Ce principe vaut pour toute lecture de stockage : échouer visiblement plutôt que silencieusement.
 
 ### DrawingSession (zoom / pan / outil / palettes par dessin)
 
