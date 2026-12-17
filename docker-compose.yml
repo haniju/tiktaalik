@@ -1,4 +1,4 @@
-# Déploiement derrière Traefik v3.7.9.
+# Déploiement derrière Traefik v3.7.17 (archipels4).
 #
 # Traefik transmet X-Forwarded-Proto automatiquement — rien à configurer de son
 # côté. Le point d'attention est applicatif : `trustProxy: true` sur l'instance
@@ -44,11 +44,19 @@ services:
       retries: 3
       start_period: 10s
 
+    # ⚠️ Aucune section `ports:` ici, volontairement. Le conteneur n'expose 3000
+    # que sur le réseau interne, où Traefik le joint. Publier le port sur l'hôte
+    # entrerait en conflit avec umami, qui occupe déjà 3000.
     networks:
-      - traefik
+      - services
 
     labels:
       - "traefik.enable=true"
+      # Réseau sur lequel Traefik doit joindre ce conteneur. Redondant tant qu'il
+      # n'est que sur `services`, mais c'est la convention des autres services de
+      # l'hôte : sans ce label, un conteneur raccordé à plusieurs réseaux voit
+      # Traefik choisir une IP au hasard, d'où des 502 intermittents.
+      - "traefik.docker.network=services"
       - "traefik.http.routers.tiktaalik.rule=Host(`tiktaalikbeta.haniju.fr`)"
       - "traefik.http.routers.tiktaalik.entrypoints=websecure"
       - "traefik.http.routers.tiktaalik.tls.certresolver=letsencrypt"
@@ -59,7 +67,8 @@ volumes:
   tiktaalik-data:
 
 networks:
-  traefik:
-    # Le réseau où vit déjà Traefik. Adapter le nom si nécessaire.
+  services:
+    # Le réseau bridge où vivent déjà Traefik et les autres applications de
+    # l'hôte. Créé hors de ce projet : on s'y raccroche, on ne le gère pas.
     external: true
-    name: traefik
+    name: services

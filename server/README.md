@@ -95,7 +95,8 @@ COOKIE_SECURE=true node -e "…"      → true   (override en dev)
 Remplace le push FTP de `deploy-beta.sh` pour ce domaine : l'hébergement statique
 Pulseheberg ne peut pas faire tourner de process Node.
 
-Le reverse proxy réel est **Traefik v3.7.9**, configuré par labels Docker Compose. Il n'y a
+Le reverse proxy réel est **Traefik v3.7.17** (sur `archipels4`), configuré par labels
+Docker Compose. Il n'y a
 donc **aucune configuration de reverse proxy à écrire séparément** — pas de fichier nginx,
 pas d'unité systemd : le conteneur se déclare lui-même auprès de Traefik.
 
@@ -110,7 +111,6 @@ C'est fait dans `src/app.ts`, ne pas le retirer.
 ```yaml
 services:
   tiktaalik:
-    # image / build : voir « Reste à faire » ci-dessous
     restart: unless-stopped
     environment:
       NODE_ENV: production
@@ -118,8 +118,11 @@ services:
       # injoignable depuis Traefik, qui vit dans un autre conteneur.
       HOST: 0.0.0.0
       PORT: 3000
+    networks:
+      - services
     labels:
       - "traefik.enable=true"
+      - "traefik.docker.network=services"
       - "traefik.http.routers.tiktaalik.rule=Host(`tiktaalikbeta.haniju.fr`)"
       - "traefik.http.routers.tiktaalik.entrypoints=websecure"
       - "traefik.http.routers.tiktaalik.tls.certresolver=letsencrypt"
@@ -127,9 +130,18 @@ services:
       - "traefik.http.services.tiktaalik.loadbalancer.server.port=3000"
 ```
 
-Deux pièges qui se manifestent par un « service indisponible » plutôt que par une erreur
-explicite : `HOST=0.0.0.0` (sans quoi le process n'écoute que sur la loopback du conteneur),
-et `loadbalancer.server.port` désaccordé de `PORT`.
+Le réseau partagé de l'hôte s'appelle **`services`** (et non `traefik`) : c'est celui où
+vivent Traefik et toutes les applications exposées. Entrypoint `websecure` et résolveur
+`letsencrypt` sont les noms en vigueur — relevés sur writefreely, qui fonctionne.
+
+**Aucune section `ports:`** : le conteneur n'a pas à publier 3000 sur l'hôte, où umami
+l'occupe déjà. Traefik le joint par le réseau interne.
+
+Trois pièges qui se manifestent par un « service indisponible » ou un 502 plutôt que par
+une erreur explicite : `HOST=0.0.0.0` (sans quoi le process n'écoute que sur la loopback
+du conteneur), `loadbalancer.server.port` désaccordé de `PORT`, et un nom de résolveur
+erroné — qui donne un certificat auto-signé, donc une alerte de sécurité du navigateur
+sans rapport apparent avec sa cause.
 
 ### Build
 
