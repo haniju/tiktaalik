@@ -30,7 +30,7 @@ Sortie du stockage navigateur vers un BFF Node auto-hébergé, avec authentifica
 
 **Phasage** :
 
-1. ✅ Squelette BFF — Fastify, statique, `/api/health`, proxy Vite, déploiement documenté
+1. ✅ Squelette BFF — Fastify, statique, `/api/health`, proxy Vite. **Déployé en production le 2026-12-17** sur `archipels4`, derrière Traefik, à https://tiktaalikbeta.haniju.fr
 2. ⬜ OIDC — `openid-client` v6, PKCE S256, session 30 j glissante, refresh paresseux interne
 3. ⬜ S3 + SQLite — CRUD dessins/images sur Garage, cloisonnement par `sub`, soft delete
 4. ⬜ Bascule front — IndexedDB en réplique + outbox, upload one-shot de l'existant. `navigator.storage.persist()` **déjà fait** (avancé hors phase le 2026-12-17 suite à la perte de dessins, voir Issues connues)
@@ -38,7 +38,23 @@ Sortie du stockage navigateur vers un BFF Node auto-hébergé, avec authentifica
 
 **Conséquence** : `deploy-beta.sh` (push FTP vers Pulseheberg) devient caduc pour ce domaine — l'hébergement statique ne peut pas faire tourner de process Node.
 
-**En attente** : Secret Access Key S3 (bloquant phase 3) ; identité du reverse proxy de la machine hôte ; rotation du client secret Authentik après mise en place.
+**En attente** : Secret Access Key S3 (bloquant phase 3) ; rotation du client secret Authentik après mise en place.
+
+### Environnement de déploiement (relevé le 2026-12-17)
+
+| Élément | Valeur |
+|---|---|
+| Hôte | `archipels4`, Ubuntu 26.04.1, LAN `192.168.1.127`, IP publique `78.199.100.225` |
+| Dépôt sur l'hôte | `~/apps/tiktaalik`, clé de déploiement GitHub en lecture seule |
+| Reverse proxy | Traefik v3.7.17, entrypoint `websecure`, résolveur `letsencrypt` |
+| Réseau Docker | **`services`** (partagé avec Authentik, Garage, Nextcloud, umami…) |
+| Briques des phases 2-3 | Authentik `2026.5` et Garage `v1.3.1` déjà en service sur l'hôte |
+
+**Pièges rencontrés, pour mémoire** :
+
+- Le port 3000 de l'hôte est pris par umami — le conteneur ne publie aucun port, Traefik le joint par le réseau interne. Ne pas ajouter de section `ports:`.
+- Plesk crée une **zone DNS dédiée** pour chaque sous-domaine : corriger l'enregistrement dans la zone parente `haniju.fr` est sans effet, la zone enfant le masque. Il fallait aussi **supprimer l'AAAA**, qui renvoyait le trafic IPv6 — et le challenge Let's Encrypt — vers Pulseheberg.
+- Le site statique subsiste chez Pulseheberg comme recours : le sous-domaine Plesk est conservé pour l'instant, et avec lui sa zone DNS. À supprimer une fois la migration éprouvée.
 
 ## Phases complétées
 
