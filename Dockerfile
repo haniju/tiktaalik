@@ -1,8 +1,11 @@
 # syntax=docker/dockerfile:1
 
-# Base Debian slim et non Alpine : better-sqlite3 (phase 3) publie des binaires
-# précompilés pour glibc, pas pour musl. Sur Alpine il faudrait embarquer python3
-# et une toolchain C++ dans l'étape de build.
+# Base Debian slim et non Alpine, en prévision de better-sqlite3 (phase 3) : une
+# dépendance native se compile avec la toolchain glibc, pas musl.
+#
+# ⚠️ better-sqlite3 ne fournit PAS de binaire précompilé exploitable pour Node 22 —
+# vérifié à l'échec du premier build. Sa réintroduction en phase 3 imposera une
+# étape de compilation dédiée : voir server/README.md § « Reste à faire ».
 
 # ── Étape de build ───────────────────────────────────────────────────────────
 FROM node:22-bookworm-slim AS build
@@ -10,7 +13,9 @@ WORKDIR /app
 
 # Manifestes copiés seuls d'abord : le cache Docker des dépendances survit ainsi
 # à toute modification de source.
-COPY package.json package-lock.json ./
+# `.npmrc` doit être copié AVEC les manifestes : il porte `legacy-peer-deps`,
+# sans quoi `npm ci` échoue sur le conflit eslint@10 / eslint-plugin-react.
+COPY package.json package-lock.json .npmrc ./
 RUN npm ci
 COPY server/package.json server/package-lock.json ./server/
 RUN npm --prefix server ci

@@ -170,5 +170,29 @@ résout le dossier statique en remontant de deux crans depuis `server/dist`.
 
 ### Reste à faire
 
-Repasser `env_file` en obligatoire (`required: true`) dès la phase 2 : un secret OIDC
+**Phase 2** — repasser `env_file` en obligatoire (`required: true`) : un secret OIDC
 manquant doit empêcher le démarrage, pas se traduire par un défaut silencieux.
+
+**Phase 3, avant de réintroduire `better-sqlite3`.** La dépendance a été retirée après
+l'échec du premier build : contrairement à ce qu'annonçait le Dockerfile, `prebuild-install`
+ne trouve **pas** de binaire précompilé pour Node 22 et retombe sur `node-gyp`, qui réclame
+Python et une toolchain C++ absents de l'image slim.
+
+Ne pas installer la toolchain dans l'étape finale — elle y pèserait pour rien. Compiler dans
+une étape dédiée et ne copier que le résultat :
+
+```dockerfile
+FROM node:22-bookworm-slim AS deps
+WORKDIR /app
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 make g++ \
+ && rm -rf /var/lib/apt/lists/*
+COPY server/package.json server/package-lock.json ./server/
+RUN npm --prefix server ci --omit=dev
+
+# puis, dans l'étape runtime, à la place du `npm ci --omit=dev` :
+COPY --from=deps /app/server/node_modules ./server/node_modules
+```
+
+Les deux étapes doivent partager la même image de base : un binaire natif compilé ailleurs
+(glibc d'une autre version, ou musl) se chargerait mal au démarrage.
