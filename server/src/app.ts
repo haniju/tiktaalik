@@ -3,6 +3,15 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { config } from './config.js';
 import { healthRoutes } from './routes/health.js';
+import { openDatabase, type Db } from './db.js';
+import { createSessionStore, type SessionStore } from './sessions.js';
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    db: Db;
+    sessions: SessionStore;
+  }
+}
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -12,6 +21,19 @@ export async function buildApp(): Promise<FastifyInstance> {
     // des cookies `Secure` et pour reconstruire la redirect URI exacte attendue par Authentik.
     trustProxy: true,
   });
+
+  // Base ouverte au démarrage : une migration qui échoue doit empêcher le
+  // service de démarrer, pas se manifester à la première requête authentifiée.
+  const db = openDatabase(config.databasePath);
+  app.decorate('db', db);
+  app.decorate('sessions', createSessionStore(db));
+  app.addHook('onClose', async () => { db.close(); });
+
+  // Les sessions échues ne sont jamais lues (`get` les refuse), mais elles
+  // occupent le volume indéfiniment. Un passage au démarrage suffit : le
+  // conteneur redémarre à chaque déploiement.
+  const purged = app.sessions.purgeExpired();
+  if (purged > 0) app.log.info(`${purged} session(s) expirée(s) purgée(s)`);
 
   // Enregistré avant le statique : `@fastify/static` pose une route wildcard qui
   // capturerait sinon les chemins d'API.

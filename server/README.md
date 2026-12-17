@@ -173,26 +173,58 @@ résout le dossier statique en remontant de deux crans depuis `server/dist`.
 **Phase 2** — repasser `env_file` en obligatoire (`required: true`) : un secret OIDC
 manquant doit empêcher le démarrage, pas se traduire par un défaut silencieux.
 
-**Phase 3, avant de réintroduire `better-sqlite3`.** La dépendance a été retirée après
-l'échec du premier build : contrairement à ce qu'annonçait le Dockerfile, `prebuild-install`
-ne trouve **pas** de binaire précompilé pour Node 22 et retombe sur `node-gyp`, qui réclame
-Python et une toolchain C++ absents de l'image slim.
+**Phase 2, avant la mise en service de l'authentification** — repasser `env_file` en
+`required: true` dans `docker-compose.yml`.
 
-Ne pas installer la toolchain dans l'étape finale — elle y pèserait pour rien. Compiler dans
-une étape dédiée et ne copier que le résultat :
+## Base SQLite
 
-```dockerfile
-FROM node:22-bookworm-slim AS deps
-WORKDIR /app
-RUN apt-get update \
- && apt-get install -y --no-install-recommends python3 make g++ \
- && rm -rf /var/lib/apt/lists/*
-COPY server/package.json server/package-lock.json ./server/
-RUN npm --prefix server ci --omit=dev
+`src/db.ts` ouvre la base et applique les migrations au **démarrage** : une migration qui
+échoue empêche le service de démarrer, plutôt que de se manifester à la première requête
+authentifiée.
 
-# puis, dans l'étape runtime, à la place du `npm ci --omit=dev` :
-COPY --from=deps /app/server/node_modules ./server/node_modules
+Le suivi de version utilise le `user_version` de SQLite — un entier stocké dans le fichier
+lui-même. Pas de table de suivi à maintenir, et la valeur survit à toute copie du fichier.
+**Ajouter une migration = ajouter une entrée à la fin du tableau `MIGRATIONS`**, jamais
+modifier une entrée existante : une base déjà migrée ne la rejouerait pas.
+
+Deux pragmas posés à l'ouverture : `journal_mode = WAL` (les lectures ne bloquent plus les
+écritures, et la base résiste mieux à un arrêt brutal du conteneur) et `foreign_keys = ON`,
+que SQLite laisse désactivé par défaut — sans quoi les références orphelines passent sans
+bruit.
+
+Emplacement : `DATABASE_PATH`, par défaut `<racine>/data/tiktaalik.db`, ce qui vaut
+`/app/data/tiktaalik.db` dans le conteneur et correspond au volume monté.
+
+### better-sqlite3 et le build Docker
+
+C'est une dépendance **native**, et `prebuild-install` ne trouve pas de binaire précompilé
+pour Node 22 : il retombe sur `node-gyp`, qui exige python3 et une toolchain C++ absents de
+l'image slim. D'où l'étape `deps` du Dockerfile, qui installe la toolchain, compile, et ne
+transmet que le `node_modules` produit.
+
+⚠️ Les étapes `deps` et `runtime` doivent partager la même image de base. Un binaire natif
+compilé contre une autre version de glibc — ou contre musl — ne se chargerait pas au
+démarrage, avec une erreur qui ne désigne pas sa cause.
+
+## Sessions
+
+`src/sessions.ts`. Pattern BFF : le navigateur ne détient qu'un identifiant opaque de
+256 bits (`randomBytes(32)`, et non `randomUUID()` qui n'en porte que 122). Les jetons OIDC,
+dont le refresh token valable 30 jours, ne quittent jamais le serveur — c'est précisément ce
+qui justifie le BFF, un refresh token en stockage navigateur étant à la merci d'une faille
+XSS.
+
+**Fenêtre glissante de 30 jours**, accordée à la validité du refresh token côté Authentik :
+une session consultée régulièrement ne meurt jamais, une session abandonnée expire. Le
+rafraîchissement n'est écrit en base qu'au-delà de `TOUCH_INTERVAL_MS` (1 h), sinon chaque
+requête déclencherait une écriture pour repousser l'expiration de quelques millisecondes.
+
+Une session échue rencontrée par `get()` est supprimée au passage ; les autres sont purgées
+au démarrage du process, qui redémarre à chaque déploiement.
+
+```bash
+npm --prefix server test     # 19 tests, node:test + SQLite en mémoire
 ```
 
-Les deux étapes doivent partager la même image de base : un binaire natif compilé ailleurs
-(glibc d'une autre version, ou musl) se chargerait mal au démarrage.
+Les tests exercent le vrai SQLite (`:memory:`), pas une imitation — y compris les cas
+limites d'expiration, l'idempotence des migrations et le cloisonnement par utilisateur.

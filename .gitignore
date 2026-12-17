@@ -15,3 +15,5 @@ dist/
 /playwright/.cache/
 /playwright/.auth/
 readme.txt
+# Base SQLite locale du BFF (le conteneur utilise un volume Docker)
+/data/
