@@ -10,7 +10,19 @@
 | `dev` | main | Branche de développement active |
 | `refactor/sketchscreen-decomp` | main | COMPLETE — mergé dans main |
 | `feat/unified-color-picker` | refactor/sketchscreen-decomp | COMPLETE — mergé dans main via dev |
-| `feat/backend-s3-oidc` | dev | COMPLETE — phase 1/5 mergée dans `dev` le 2026-12-17 (PR #2), branche supprimée |
+| `feat/backend-s3-oidc` | dev | COMPLETE — phase 1/5, PR #2, 2026-12-17 |
+| `feat/library-backup` | dev | COMPLETE — export/import JSON (dette D10), PR #3, 2026-12-17 |
+| `feat/oidc-session-store` | dev | COMPLETE — socle SQLite + sessions, PR #4, 2026-12-17 |
+| `feat/oidc-flow` | dev | COMPLETE — flow OIDC, fusionnée en local le 2026-12-17 (voir note ci-dessous) |
+
+Toutes les branches de fonctionnalité ci-dessus sont supprimées. `dev` est la seule branche
+de travail ; la production (`archipels4`) la suit.
+
+> **Note sur la PR #5** (flow OIDC) : elle a été **fermée automatiquement** par GitHub lors
+> de la fusion de #4, qui supprimait sa branche de base. Une PR fermée ne peut plus être
+> reciblée, d'où une fusion en local (`git merge --no-ff`). Son contenu reste consultable.
+> **Leçon** : ne pas passer `--delete-branch` sur une PR qui sert de base à une autre, ou
+> recibler la PR empilée *avant* de fusionner celle du dessous.
 
 ## En cours
 
@@ -35,7 +47,7 @@ Sortie du stockage navigateur vers un BFF Node auto-hébergé, avec authentifica
 **Phasage** :
 
 1. ✅ Squelette BFF — Fastify, statique, `/api/health`, proxy Vite. **Déployé en production le 2026-12-17** sur `archipels4`, derrière Traefik, à https://tiktaalikbeta.haniju.fr
-2. 🔨 OIDC — `openid-client` v6, PKCE S256, session 30 j glissante, refresh paresseux interne. **Socle fait** : SQLite + magasin de sessions + étape Docker de compilation native (2026-12-17). Reste le flow OIDC lui-même.
+2. 🔨 OIDC — **code livré le 2026-12-17, jamais éprouvé de bout en bout.** Socle SQLite + magasin de sessions (PR #4), flow Authorization Code + PKCE S256, refresh paresseux, 4 routes `/auth/*` et `/api/me` (PR #5). Voir « Ce qui n'a jamais été testé » ci-dessous.
 3. ⬜ S3 + SQLite — CRUD dessins/images sur Garage, cloisonnement par `sub`, soft delete
 4. ⬜ Bascule front — IndexedDB en réplique + outbox, upload one-shot de l'existant. `navigator.storage.persist()` **déjà fait** (avancé hors phase le 2026-12-17 suite à la perte de dessins, voir Issues connues)
 5. ⬜ Durcissement PWA — `navigateFallbackDenylist`, tests hors ligne en standalone
@@ -43,6 +55,45 @@ Sortie du stockage navigateur vers un BFF Node auto-hébergé, avec authentifica
 **Conséquence** : `deploy-beta.sh` (push FTP vers Pulseheberg) devient caduc pour ce domaine — l'hébergement statique ne peut pas faire tourner de process Node.
 
 **En attente** : Secret Access Key S3 (bloquant phase 3) ; rotation du client secret Authentik après mise en place.
+
+### Ce qui n'a jamais été testé (au 2026-12-17)
+
+À traiter en priorité dans la prochaine session — ce sont des angles morts, pas des
+fonctionnalités manquantes :
+
+1. **Le parcours de connexion OIDC complet.** Jamais joué contre le vrai Authentik : le
+   secret client n'existe que sur `archipels4`. Le code est couvert sur ses chemins d'erreur
+   (503 sans configuration, 502 IdP injoignable, 400 callback sans cookie) mais pas sur son
+   chemin nominal. Test : ouvrir `https://tiktaalikbeta.haniju.fr/auth/login`, s'authentifier,
+   vérifier la redirection vers `/`, puis `GET /api/me`.
+   → L'échec le plus probable est un `redirect_uri` divergeant d'un caractère.
+2. **La restauration réelle d'une sauvegarde sur appareil.** Le scénario qui justifie la
+   fonctionnalité — sauvegarder, désinstaller la PWA, réinstaller, restaurer — n'a pas été
+   joué. Seule la logique pure est couverte (17 tests).
+3. **La PWA servie par le BFF, sur téléphone.** Le service worker a pu mettre en cache la
+   version servie par Pulseheberg. Désinstaller puis réinstaller pour repartir propre, et
+   vérifier qu'aucun avertissement `[storage] stockage non persistant` n'apparaît.
+
+### Configuration OIDC vérifiée (2026-12-17)
+
+Relevée depuis le document de découverte plutôt que depuis l'interface d'Authentik — c'est
+la source de vérité, et les intitulés des formulaires changent d'une version à l'autre :
+
+```bash
+curl -s "$OIDC_ISSUER.well-known/openid-configuration" | python3 -m json.tool
+```
+
+`offline_access` présent dans `scopes_supported` (sans lui aucun refresh token n'est émis),
+`S256` dans `code_challenge_methods_supported`, `client_secret_post` dans les méthodes
+d'authentification du client.
+
+> Authentik **n'expose pas** de liste de grant types par provider : `grant_types_supported`
+> annonce tout (`implicit`, `password`, `device_code`…), ce sont les capacités du serveur.
+> Il n'y a rien à y désactiver — inutile de rechercher ce réglage.
+
+Secrets : `server/.env` sur l'hôte uniquement (`chmod 600`), jamais dans le dépôt.
+`env_file` est encore en `required: false` dans `docker-compose.yml` — à repasser en `true`
+quand l'authentification deviendra obligatoire.
 
 ### Environnement de déploiement (relevé le 2026-12-17)
 

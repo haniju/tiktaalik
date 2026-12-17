@@ -1,5 +1,22 @@
 # Changelog
 
+## Non publié
+
+### Sauvegarde de la bibliothèque (nouveau)
+
+- **Sauvegarder mes dessins** (menu ☰) : exporte toute la bibliothèque — dessins, images et ordre des vignettes — dans un fichier JSON unique
+- **Restaurer une sauvegarde** : réinjecte ce fichier. Un dessin déjà présent est ignoré, jamais écrasé ; l'opération est donc sans risque et idempotente
+- **Stockage persistant** : l'app demande au navigateur de protéger ses données contre l'éviction par le système
+
+### Corrections
+
+- **Galerie** : une erreur de lecture du stockage ne s'affiche plus comme une bibliothèque vide. L'ancien comportement invitait à recréer des dessins par-dessus des données peut-être intactes
+
+### Backend (invisible pour l'utilisateur)
+
+- BFF Node déployé en production derrière Traefik
+- Base SQLite, magasin de sessions, flow OIDC Authorization Code + PKCE S256 — **non encore branché côté front** : l'application reste utilisable sans compte
+
 ## v2.2.0 (2026-05-19)
 
 ### Configuration canevas & zone monde (nouveau)

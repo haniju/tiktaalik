@@ -39,7 +39,7 @@ Navigation gérée par `react-router-dom` v6 avec `HashRouter` :
 
 ## Backend (BFF Node)
 
-> Phase 1 uniquement — OIDC et S3 à venir. Voir `server/README.md` pour le détail et le déploiement.
+> Phases 1 et 2 livrées (squelette, SQLite, sessions, flow OIDC) ; S3 à venir. **L'authentification n'est pas branchée côté front** : l'application reste utilisable sans compte. Voir `server/README.md` pour le détail — cookies, refresh paresseux, pièges SQLite — et `docs/tracking.md` § « Ce qui n'a jamais été testé ».
 
 Un process Fastify (`server/`, package.json séparé) sert **à la fois** le `dist/` du front et l'API, sur une origine unique.
 
@@ -82,7 +82,7 @@ Points de conception à ne pas défaire :
 | S4 restauration contexte | `Drawing.session` (view, outil, palettes) | voir § DrawingSession |
 | S5 compat Android 9 | `build.target: 'es2018'`, pas d'API hors Chrome 69 | `vite.config.ts` |
 | **D9** copie hors appareil | ❌ absent — chantier backend S3, phases 2-3 | `docs/tracking.md` |
-| **D10** export/import bibliothèque | ❌ absent — l'export multi-format produit des images, pas des données | — |
+| **D10** export/import bibliothèque | ✅ `libraryBackup.ts` — JSON restaurable, distinct de l'export d'images | voir § Sauvegarde / restauration |
 | **D11** vérification d'intégrité | ❌ absent | — |
 
 **Règle pour toute évolution** : une modification du stockage qui ne peut pas être rattachée à un critère de cette table, ou qui en affaiblit un, doit être justifiée explicitement. Les deux pièges déjà rencontrés — stockage non marqué durable (D2) et erreur de lecture avalée (S2) — ont coûté une bibliothèque complète.

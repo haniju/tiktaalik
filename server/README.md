@@ -7,10 +7,20 @@ first-party (phase 2). Un front et une API sur deux sous-domaines imposeraient
 
 Requiert **Node ≥ 20**.
 
-## État : phase 1
+## État : phases 1 et 2 livrées
 
-Fait : squelette Fastify, service des fichiers statiques, `GET /api/health`, arrêt propre.
-À venir : OIDC (phase 2), S3 + SQLite (phase 3).
+**Fait** — squelette Fastify, service des fichiers statiques, `GET /api/health`, arrêt
+propre ; base SQLite et magasin de sessions ; flow OIDC Authorization Code + PKCE S256
+(`/auth/login`, `/auth/callback`, `/auth/logout`, `/api/me`).
+
+**À venir** — S3 sur Garage et métadonnées des dessins (phase 3).
+
+> ⚠️ **L'authentification n'est branchée nulle part côté front** : ni bouton de connexion,
+> ni appel à `/api/me`. L'application reste utilisable sans compte, délibérément — la
+> bascule du front est la phase 4.
+>
+> ⚠️ **Le parcours de connexion n'a jamais été joué contre le vrai Authentik.** Seuls les
+> chemins d'erreur sont vérifiés. Voir `docs/tracking.md` § « Ce qui n'a jamais été testé ».
 
 ## Développement
 
