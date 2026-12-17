@@ -1,0 +1,26 @@
+# Artefacts reconstruits dans l'image — les copier depuis l'hôte contaminerait
+# le build avec l'état de la machine locale (binaires natifs compilés pour macOS,
+# notamment better-sqlite3).
+node_modules
+dist
+server/node_modules
+server/dist
+
+# Secrets : ne doivent jamais entrer dans une image.
+.env
+server/.env
+
+.git
+.github
+.claude
+test-results
+playwright-report
+blob-report
+playwright/.cache
+*.zip
+.DS_Store
+.last-deploy-*.md5
+
+# Médias de travail à la racine : alourdissent le contexte de build pour rien.
+*.webm
+*.mp4

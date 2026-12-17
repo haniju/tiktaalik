@@ -1,0 +1,60 @@
+# Déploiement derrière Traefik v3.7.9.
+#
+# Traefik transmet X-Forwarded-Proto automatiquement — rien à configurer de son
+# côté. Le point d'attention est applicatif : `trustProxy: true` sur l'instance
+# Fastify (server/src/app.ts), sans quoi l'en-tête est ignoré par défaut.
+
+services:
+  tiktaalik:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: tiktaalik:latest
+    restart: unless-stopped
+
+    environment:
+      NODE_ENV: production
+      # ⚠️ Obligatoire en conteneur. Le défaut 127.0.0.1 n'écouterait que sur la
+      # loopback du conteneur, injoignable depuis celui de Traefik. Le symptôme
+      # est un « service indisponible », pas une erreur explicite.
+      HOST: 0.0.0.0
+      PORT: 3000
+      LOG_LEVEL: info
+      # cookieSecure suit NODE_ENV : true ici. Ne surcharger COOKIE_SECURE que
+      # pour un diagnostic ponctuel.
+
+    env_file:
+      # Secrets OIDC et S3 — jamais dans ce fichier, jamais dans l'image.
+      - ./server/.env
+
+    volumes:
+      # SQLite (sessions dès la phase 2, métadonnées en phase 3).
+      # Le conteneur tourne en uid 1000 (`node`) : le volume doit lui appartenir.
+      - tiktaalik-data:/app/data
+
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+    networks:
+      - traefik
+
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.tiktaalik.rule=Host(`tiktaalikbeta.haniju.fr`)"
+      - "traefik.http.routers.tiktaalik.entrypoints=websecure"
+      - "traefik.http.routers.tiktaalik.tls.certresolver=letsencrypt"
+      # Doit rester accordé à PORT ci-dessus.
+      - "traefik.http.services.tiktaalik.loadbalancer.server.port=3000"
+
+volumes:
+  tiktaalik-data:
+
+networks:
+  traefik:
+    # Le réseau où vit déjà Traefik. Adapter le nom si nécessaire.
+    external: true
+    name: traefik
