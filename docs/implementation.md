@@ -595,6 +595,33 @@ Pattern de pré-chargement (`preloadImages`) : charge les Blobs depuis IndexedDB
 
 `src/components/ExportModal.tsx` : modal de choix de format (PNG, JPG, WebP, SVG) + bouton Imprimer.
 
+## Sauvegarde / restauration de la bibliothèque
+
+`src/utils/libraryBackup.ts`. **À ne pas confondre avec `export.ts`** : celui-ci publie des images, celui-là sérialise des données restaurables.
+
+**Séparation pur / impur.** La logique de décision est sans effet de bord, donc testable sans IndexedDB — il n'y a pas de `fake-indexeddb` dans ce projet :
+
+| Fonction | Rôle |
+|---|---|
+| `parseBackup(text)` | valide et décode ; lève une `Error` au message destiné à l'utilisateur |
+| `planImport(backup, existingIds)` | décide quoi importer, ne touche à rien |
+| `collectImageKeys(drawing)` | union de `drawing.imageKeys` et des clés des calques image |
+| `backupFilename(date)` | nom horodaté `AAAA-MM-JJ`, triable alphabétiquement |
+| `buildBackup()` / `applyImport()` / `importFromFile()` | entrées-sorties |
+
+**Format** (`format: 'tiktaalik-library'`, `version: 1`) : dessins, images en dataURL indexées par clé de stockage, ordre des vignettes. Les images sont dans le JSON plutôt que dans une archive séparée — un fichier unique ne peut pas être transmis à moitié. `parseBackup` refuse une `version` supérieure à `BACKUP_VERSION` : un format futur doit échouer explicitement plutôt que d'être lu de travers.
+
+**Politique de collision : ignorer, jamais écraser.** Un dessin dont l'id existe déjà est laissé intact. Un import ne doit pas pouvoir détruire du travail présent — c'est l'inverse du service attendu. Effet de bord utile : l'opération est idempotente.
+
+> Conséquence assumée : on ne peut pas restaurer une version plus récente d'un dessin qu'on possède encore. Permettre ce cas supposerait de dupliquer avec un nouvel id, donc de **remapper les clés d'image** référencées dans les calques (`ImageLayer.imageStorageKey`), sans quoi deux dessins partageraient les mêmes images. Non fait, volontairement.
+
+**Pièges évités** :
+- Les images sont écrites **avant** leur dessin. Une interruption laisse une image orpheline (invisible, récupérable par le nettoyage habituel) plutôt qu'un dessin aux images manquantes.
+- `input.value = ''` après chaque sélection de fichier, sinon rechoisir le même fichier n'émet aucun événement `change`.
+- `URL.revokeObjectURL` est différé de 10 s : révoquer immédiatement interrompt le téléchargement sur certains navigateurs mobiles, qui lisent l'URL de façon asynchrone.
+- `FileReader` et non `File.text()` — absent de Chrome 69 (cible Android 9+).
+- Une image illisible n'interrompt pas l'export : mieux vaut une sauvegarde amputée d'une image qu'aucune sauvegarde.
+
 ## Curseur eraser & debug points
 
 ### Curseur eraser

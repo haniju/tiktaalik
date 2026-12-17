@@ -184,7 +184,7 @@ Diagnostic et nettoyage de la dette technique documentée :
 Référence : `docs/behavior.md` § « Durabilité & stabilité des données », table de correspondance dans `docs/implementation.md` § « Durabilité & stabilité — critères et mécanismes ».
 
 - **D9 copie hors appareil** — stockage mono-terminal, point de défaillance unique. Couvert par les phases 2-3 du backend S3 + OIDC.
-- **D10 export/import de la bibliothèque** — aucun format restaurable (l'export multi-format produit des images). Reporté après la connexion S3 Archipels4.
+- ~~**D10 export/import de la bibliothèque**~~ — ✅ fait le 2026-12-17 (`src/utils/libraryBackup.ts`), avancé avant la phase 2 : c'était le seul filet réel contre une nouvelle perte, et le seul chantier ne dépendant d'aucun prérequis (ni secret Authentik, ni clé Garage).
 - **D11 vérification d'intégrité** — pas de détection de bibliothèque partiellement corrompue.
 - **D7 quota (partiel)** — `estimateStorageAvailable()` ne garde que l'import d'images ; `dbPutDrawing` peut échouer sur quota sans message dédié.
 - **D3 dégradation annoncée (partiel)** — un refus de `persist()` part en `console.warn` seulement, l'utilisateur n'en sait rien.

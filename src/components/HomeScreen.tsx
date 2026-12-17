@@ -7,6 +7,7 @@ import { useDrawingOrder } from '../hooks/useDrawingOrder';
 import { useDragToReorder } from '../hooks/useDragToReorder';
 import { AboutModal } from './AboutModal';
 import { getInstallPrompt, clearInstallPrompt, subscribeInstallPrompt } from '../utils/pwaInstall';
+import { buildBackup, downloadBackup, importFromFile } from '../utils/libraryBackup';
 
 
 function newDrawing(): Drawing {
@@ -68,6 +69,11 @@ export function HomeScreen() {
   const [renameValue, setRenameValue] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [showAbout, setShowAbout] = useState(false);
+  // Sauvegarde / restauration. `busy` verrouille les deux commandes : un export
+  // et un import simultanés liraient et écriraient la même base.
+  const [busy, setBusy] = useState<'export' | 'import' | null>(null);
+  const [notice, setNotice] = useState<{ title: string; lines: string[]; error: boolean } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   // Initialisé depuis le store global : l'événement a pu être capturé avant ce mount
   const [showInstall, setShowInstall] = useState(() => getInstallPrompt() !== null);
@@ -94,6 +100,62 @@ export function HomeScreen() {
   }, []);
 
   useEffect(() => { loadDrawings(); }, [loadDrawings]);
+
+  const handleExport = async () => {
+    if (busy) return;
+    setBusy('export');
+    try {
+      const backup = await buildBackup();
+      if (backup.drawings.length === 0) {
+        setNotice({ title: 'Rien à sauvegarder', lines: ['Ta bibliothèque est vide.'], error: true });
+        return;
+      }
+      downloadBackup(backup);
+      const nb = backup.drawings.length;
+      const nbImages = Object.keys(backup.images).length;
+      setNotice({
+        title: 'Sauvegarde créée',
+        lines: [
+          `${nb} dessin${nb > 1 ? 's' : ''}${nbImages ? ` et ${nbImages} image${nbImages > 1 ? 's' : ''}` : ''}.`,
+          'Range ce fichier ailleurs que sur cet appareil : sur le téléphone, il disparaîtrait avec le reste.',
+        ],
+        error: false,
+      });
+    } catch (e) {
+      console.error('[home] export impossible', e);
+      setNotice({ title: 'Sauvegarde impossible', lines: [String(e instanceof Error ? e.message : e)], error: true });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleImportFile = async (file: File) => {
+    setBusy('import');
+    try {
+      const report = await importFromFile(file);
+      const lines: string[] = [];
+      lines.push(report.imported === 0
+        ? 'Aucun dessin ajouté.'
+        : `${report.imported} dessin${report.imported > 1 ? 's' : ''} restauré${report.imported > 1 ? 's' : ''}.`);
+      if (report.skipped > 0) {
+        lines.push(`${report.skipped} déjà présent${report.skipped > 1 ? 's' : ''}, laissé${report.skipped > 1 ? 's' : ''} intact${report.skipped > 1 ? 's' : ''} : ${report.skippedNames.join(', ')}.`);
+      }
+      if (report.imagesMissing > 0) {
+        lines.push(`⚠️ ${report.imagesMissing} image${report.imagesMissing > 1 ? 's' : ''} manquante${report.imagesMissing > 1 ? 's' : ''} dans la sauvegarde.`);
+      }
+      setNotice({ title: 'Restauration terminée', lines, error: false });
+      loadDrawings();
+    } catch (e) {
+      console.error('[home] import impossible', e);
+      setNotice({
+        title: 'Restauration impossible',
+        lines: [e instanceof Error ? e.message : String(e), 'Aucun dessin existant n\'a été modifié.'],
+        error: true,
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
 
 
   // PWA install — abonnement au store global (l'événement peut avoir été capturé
@@ -217,6 +279,12 @@ export function HomeScreen() {
             <div style={styles.dropdown}>
               <button style={styles.dropdownItem} onClick={() => { setMenuOpen(false); handleInstall(); }}>
                 {showInstall ? 'Installer l\'application' : 'Comment installer ?'}
+              </button>
+              <button style={styles.dropdownItem} disabled={busy !== null} onClick={() => { setMenuOpen(false); handleExport(); }}>
+                {busy === 'export' ? 'Sauvegarde en cours…' : 'Sauvegarder mes dessins'}
+              </button>
+              <button style={styles.dropdownItem} disabled={busy !== null} onClick={() => { setMenuOpen(false); fileInputRef.current?.click(); }}>
+                {busy === 'import' ? 'Restauration en cours…' : 'Restaurer une sauvegarde'}
               </button>
               <button style={styles.dropdownItem} onClick={() => { setMenuOpen(false); setShowAbout(true); }}>À propos</button>
             </div>
@@ -391,6 +459,31 @@ export function HomeScreen() {
       <div style={styles.versionBadge} onClick={() => setShowAbout(true)}>v{APP_VERSION}{IS_BETA ? ' BETA' : ''} — MAJ {BUILD_TIME}</div>
 
       {showAbout && <AboutModal onClose={() => setShowAbout(false)} />}
+
+      {/* Sélecteur de fichier, masqué : le bouton du menu le déclenche.
+          `value` est remis à vide après coup, sinon re-choisir le même fichier
+          n'émettrait aucun événement change. */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="application/json,.json"
+        style={{ display: 'none' }}
+        onChange={e => {
+          const file = e.target.files && e.target.files[0];
+          e.target.value = '';
+          if (file) handleImportFile(file);
+        }}
+      />
+
+      {notice && (
+        <div style={styles.noticeOverlay} onClick={() => setNotice(null)}>
+          <div style={styles.noticeBox} onClick={e => e.stopPropagation()}>
+            <p style={{ ...styles.noticeTitle, color: notice.error ? '#e63946' : '#fff' }}>{notice.title}</p>
+            {notice.lines.map((line, i) => <p key={i} style={styles.noticeLine}>{line}</p>)}
+            <button style={styles.newBtnLarge} onClick={() => setNotice(null)}>Fermer</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -404,6 +497,10 @@ const styles: Record<string, React.CSSProperties> = {
   empty: { flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16 },
   emptyText: { color: '#aaa', fontSize: 16 },
   emptySubText: { color: '#888', fontSize: 13, lineHeight: 1.45, textAlign: 'center', maxWidth: 280, margin: 0 },
+  noticeOverlay: { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 24 },
+  noticeBox: { background: '#1e1e1e', borderRadius: 14, padding: '20px 22px', maxWidth: 340, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 },
+  noticeTitle: { fontSize: 16, fontWeight: 700, margin: 0, textAlign: 'center' },
+  noticeLine: { color: '#bbb', fontSize: 13, lineHeight: 1.45, margin: 0, textAlign: 'center' },
   newBtnLarge: { background: '#e63946', border: 'none', borderRadius: 12, padding: '12px 28px', color: '#fff', fontWeight: 700, fontSize: 16, cursor: 'pointer' },
   galerie: { flex: 1, display: 'flex', flexWrap: 'wrap', gap: 12, padding: 12, overflowY: 'scroll', alignContent: 'start' },
   vignette: {
