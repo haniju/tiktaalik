@@ -56,6 +56,21 @@ Cette distinction est importante : une galerie vide à tort pousse l'utilisateur
 
 Au démarrage, l'app demande au navigateur de marquer son stockage comme persistant, afin que le système n'efface pas les dessins quand l'appareil manque de place. Sur une app installée (PWA), la permission est généralement accordée sans question. Si elle est refusée, l'app continue de fonctionner normalement — mais les données restent exposées à un effacement par le système. Voir « Durabilité & stabilité des données », critères D2 et D3.
 
+### Sauvegarde et restauration de la bibliothèque
+
+Deux commandes dans le menu ☰ de la Home.
+
+**Sauvegarder mes dessins** produit un fichier `tiktaalik-bibliotheque-AAAA-MM-JJ.json` contenant la totalité de la bibliothèque : les dessins, les images qu'ils contiennent, et l'ordre des vignettes. C'est un fichier unique, qu'on peut envoyer par message, déposer sur un disque ou dans un cloud. L'app rappelle à l'utilisateur de le ranger **ailleurs que sur l'appareil** : une sauvegarde restée sur le téléphone disparaît avec lui.
+
+**Restaurer une sauvegarde** réinjecte un fichier produit par la commande précédente.
+
+Deux garanties, qui tiennent au contexte d'usage — une restauration se fait souvent dans l'urgence, après une perte :
+
+- **Une restauration n'écrase jamais un dessin existant.** Un dessin déjà présent (même identifiant) est laissé intact et signalé dans le compte rendu. Conséquence utile : réimporter deux fois le même fichier ne crée pas de doublons.
+- **Un fichier invalide ne modifie rien.** La validation a lieu avant toute écriture, et le message dit ce qui cloche — fichier illisible, export d'image proposé à la place d'une sauvegarde, sauvegarde produite par une version plus récente de l'app.
+
+Un compte rendu s'affiche à la fin : nombre de dessins restaurés, dessins ignorés car déjà présents, et le cas échéant les images manquantes de la sauvegarde.
+
 ### Version & mise à jour
 
 Un badge en bas affiche la version de l'app et l'horodatage du dernier build. Il est cliquable et ouvre le panneau À propos.
@@ -513,7 +528,7 @@ Ils sont listés ici parce qu'une implémentation équivalente doit les traiter,
 | # | Critère | État |
 |---|---|---|
 | **D9** | **Copie hors appareil** — la bibliothèque doit exister ailleurs que sur un seul terminal. | ❌ Non couvert. Le stockage est mono-appareil : perdre ou effacer l'appareil perd tout. C'est l'objet du chantier backend (synchronisation serveur). |
-| **D10** | **Export/import de la bibliothèque** — l'utilisateur doit pouvoir produire une sauvegarde lisible et la réinjecter. | ❌ Non couvert. L'export multi-format existant produit des **images** (PNG/JPG/WebP/SVG), pas des données restaurables : ce n'est pas une sauvegarde. |
+| **D10** | **Export/import de la bibliothèque** — l'utilisateur doit pouvoir produire une sauvegarde lisible et la réinjecter. | ✅ Couvert depuis le 2026-12-17. Menu ☰ → « Sauvegarder mes dessins » / « Restaurer une sauvegarde ». L'export multi-format (PNG/JPG/WebP/SVG) reste ce qu'il était : une publication d'images, pas une sauvegarde. |
 | **D11** | **Vérification d'intégrité** — détecter une bibliothèque partiellement corrompue plutôt que d'échouer à l'ouverture d'un dessin. | ❌ Non couvert. |
 
 > **Incident de référence (2026-12-17)** : sur un terminal de test, la totalité des dessins a disparu sans mise à jour de l'app ni action de l'utilisateur — le système d'exploitation avait purgé le stockage local, resté en mode « best-effort » faute d'avoir été marqué durable (critère D2, alors non satisfait). Données non récupérables, aucune copie n'existant hors de l'appareil (D9, D10). Cet incident est la raison d'être de cette section.
