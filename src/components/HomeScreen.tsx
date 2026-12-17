@@ -5,6 +5,7 @@ import { Drawing } from '../types';
 import { useDrawingStorage } from '../hooks/useDrawingStorage';
 import { useDrawingOrder } from '../hooks/useDrawingOrder';
 import { useDragToReorder } from '../hooks/useDragToReorder';
+import { useAuth } from '../hooks/useAuth';
 import { AboutModal } from './AboutModal';
 import { getInstallPrompt, clearInstallPrompt, subscribeInstallPrompt } from '../utils/pwaInstall';
 import { buildBackup, downloadBackup, importFromFile } from '../utils/libraryBackup';
@@ -61,6 +62,7 @@ export function HomeScreen() {
   const navigate = useNavigate();
   const storage = useDrawingStorage();
   const drawingOrder = useDrawingOrder();
+  const auth = useAuth();
   const [drawings, setDrawings] = useState<Drawing[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -287,6 +289,23 @@ export function HomeScreen() {
                 {busy === 'import' ? 'Restauration en cours…' : 'Restaurer une sauvegarde'}
               </button>
               <button style={styles.dropdownItem} onClick={() => { setMenuOpen(false); setShowAbout(true); }}>À propos</button>
+              {/* Rien tant que l'état n'est pas connu, et rien si aucun serveur
+                  ne peut répondre : un bouton de connexion qui ne mène nulle
+                  part est pire que pas de bouton du tout. */}
+              {auth.available && (
+                <>
+                  <div style={styles.dropdownSep} />
+                  {auth.status === 'authenticated' ? (
+                    <button style={styles.dropdownItem} onClick={() => { setMenuOpen(false); navigate('/profile'); }}>
+                      Mon compte
+                    </button>
+                  ) : (
+                    <button style={styles.dropdownItem} onClick={() => { setMenuOpen(false); auth.login(); }}>
+                      Se connecter
+                    </button>
+                  )}
+                </>
+              )}
             </div>
             </>
           )}
@@ -597,6 +616,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: '12px 16px', fontSize: 15, color: '#1a1a1a',
     textAlign: 'left', cursor: 'pointer',
   },
+  dropdownSep: { height: 1, background: '#eee', margin: '4px 0' },
 
   versionBadge: { textAlign: 'center', padding: '12px 0', fontSize: 11, color: '#bbb', flexShrink: 0, cursor: 'pointer' },
 };

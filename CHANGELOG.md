@@ -12,10 +12,18 @@
 
 - **Galerie** : une erreur de lecture du stockage ne s'affiche plus comme une bibliothèque vide. L'ancien comportement invitait à recréer des dessins par-dessus des données peut-être intactes
 
+### Compte utilisateur (nouveau)
+
+- **Se connecter** depuis le menu ☰ : l'authentification est déléguée à un fournisseur d'identité, l'application ne voit jamais le mot de passe
+- **Mon compte** : écran affichant l'identité, avec déconnexion et accès à la page compte du fournisseur d'identité — c'est là que se changent mot de passe et double authentification
+- La connexion reste **facultative** : l'application s'utilise sans compte, et aucun item n'apparaît quand l'installation ne propose pas de compte
+- ⚠️ Se connecter ne met encore aucun dessin à l'abri : ils restent sur l'appareil. La sauvegarde en ligne viendra ensuite — d'ici là, « Sauvegarder mes dessins » reste le seul filet
+
 ### Backend (invisible pour l'utilisateur)
 
 - BFF Node déployé en production derrière Traefik
-- Base SQLite, magasin de sessions, flow OIDC Authorization Code + PKCE S256 — **non encore branché côté front** : l'application reste utilisable sans compte
+- Base SQLite, magasin de sessions, flow OIDC Authorization Code + PKCE S256, vérifié de bout en bout contre l'IdP
+- Le service worker n'intercepte plus les navigations `/auth/*` et `/api/*` — sans quoi la connexion aurait échoué silencieusement en PWA installée
 
 ## v2.2.0 (2026-05-19)
 

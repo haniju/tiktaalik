@@ -39,7 +39,7 @@ Navigation gérée par `react-router-dom` v6 avec `HashRouter` :
 
 ## Backend (BFF Node)
 
-> Phases 1 et 2 livrées (squelette, SQLite, sessions, flow OIDC) ; S3 à venir. **L'authentification n'est pas branchée côté front** : l'application reste utilisable sans compte. Voir `server/README.md` pour le détail — cookies, refresh paresseux, pièges SQLite — et `docs/tracking.md` § « Ce qui n'a jamais été testé ».
+> Phases 1 et 2 livrées (squelette, SQLite, sessions, flow OIDC), front branché ; S3 à venir. Parcours de connexion vérifié contre le vrai Authentik le 2026-12-17. L'application reste utilisable sans compte. Voir `server/README.md` pour le détail — cookies, refresh paresseux, pièges SQLite.
 
 Un process Fastify (`server/`, package.json séparé) sert **à la fois** le `dist/` du front et l'API, sur une origine unique.
 
@@ -647,6 +647,33 @@ Un seul `Konva.Shape` avec `sceneFunc` dans `DrawingLayer`, conditionné par la 
 - Airbrush : points bleus (`rgba(0,180,255,0.7)`), array `{ x, y }`
 
 Rayon des points : `2.5 / stageScale` (constant à l'écran).
+
+## Authentification côté front
+
+Fichiers : `src/utils/authApi.ts` (accès réseau), `src/hooks/useAuth.tsx` (contexte), `src/components/ProfileScreen.tsx` (écran `#/profile`), point d'entrée dans le menu de `HomeScreen.tsx`.
+
+Le navigateur ne manipule **aucun jeton** : le BFF pose un cookie de session opaque et `HttpOnly`. Il n'y a donc rien à stocker, rien à rafraîchir, rien à invalider côté client — `fetch(..., { credentials: 'same-origin' })` suffit.
+
+**Quatre états, pas un booléen** (`AuthStatus`) : `checking`, `anonymous`, `authenticated`, `unavailable`. Un `isLoggedIn` écraserait les deux états qui comptent le plus ici :
+
+- `checking` — on n'invite pas à se connecter avant de savoir si on l'est déjà ; l'item du menu apparaîtrait puis changerait sous le doigt.
+- `unavailable` — l'application peut tourner **sans BFF** (hébergement statique), ou le serveur peut être injoignable. Un bouton de connexion y mènerait à une page morte. `authApi.fetchMe()` distingue trois signes : 401 ⇒ `anonymous` ; 503 (OIDC non configuré), 404, erreur réseau ⇒ `unavailable` ; et **200 avec un `content-type` non-JSON** ⇒ `unavailable` aussi, car un hébergement statique sert volontiers `index.html` sur n'importe quel chemin — sans ce contrôle, `json()` lèverait une erreur de syntaxe dont le message ne désignerait jamais la cause.
+
+**La déconnexion ne se croit pas sur parole** : `logout()` rend `false` si le serveur n'a pas confirmé, et l'état connecté est conservé. Afficher « déconnecté » sur un appel échoué ferait partir l'utilisateur en croyant sa session fermée.
+
+**L'état n'est relu qu'au montage.** Le retour de l'IdP est une navigation pleine page, qui remonte l'application : inutile de surveiller la visibilité ou de sonder périodiquement.
+
+### ⚠️ Service worker et fallback de navigation
+
+`vite.config.ts` → `workbox.navigateFallbackDenylist: [/^\/auth\//, /^\/api\//]`. **Ne pas retirer.**
+
+Le SW généré enregistre une `NavigationRoute` bornée à `index.html` (vérifiable : `grep NavigationRoute dist/sw.js`). Sans cette liste, une navigation vers `/auth/login` recevrait la page en cache au lieu de la redirection du serveur : la connexion paraîtrait « ne rien faire » **en PWA installée uniquement**, alors qu'elle fonctionne en onglet normal. Le symptôme ne désigne pas sa cause — le service worker n'intercepte rien avant installation.
+
+C'est le pendant côté client de la règle « aucun catch-all SPA » côté serveur (voir plus haut).
+
+### Pas de changement de mot de passe dans l'application
+
+L'écran Profil renvoie vers la page compte de l'IdP (`accountUrl`, servi par `/api/me`, dérivé de `OIDC_ISSUER` côté serveur ou forcé par `ACCOUNT_URL`). En OIDC, Tiktaalik ne voit jamais le mot de passe — c'est l'intérêt même de la délégation. L'implémenter exigerait un jeton d'administration Authentik dans le BFF et court-circuiterait ses flows, son MFA et ses politiques. Ce n'est pas un manque à combler.
 
 ## Tests
 

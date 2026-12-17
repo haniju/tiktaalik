@@ -86,6 +86,25 @@ Un bouton hamburger dans la barre supérieure ouvre un menu déroulant. Il conti
 
 Le même panneau est accessible depuis le menu déroulant de la barre supérieure de l'écran de dessin.
 
+### Compte & connexion
+
+L'application s'utilise **sans compte**. La connexion est facultative et ne conditionne aucune fonctionnalité de dessin.
+
+Le menu ☰ affiche, sous un séparateur :
+- **« Se connecter »** quand l'utilisateur n'est pas identifié — le tap quitte l'application vers la page de connexion du fournisseur d'identité, puis revient sur l'accueil une fois l'authentification faite ;
+- **« Mon compte »** quand il l'est — ouvre l'écran Profil.
+
+Aucun de ces items n'apparaît tant que l'état de connexion n'est pas connu, ni quand l'installation ne propose pas de compte (application servie sans serveur, ou serveur injoignable). Proposer une connexion qui ne peut pas aboutir induirait en erreur ; en son absence, l'application se comporte exactement comme avant.
+
+### Écran Profil
+
+Accessible par « Mon compte ». Il présente :
+- l'identité — nom, adresse e-mail, identifiant technique ;
+- **« Gérer mon compte »**, qui ouvre la page compte du fournisseur d'identité dans un nouvel onglet. **Le mot de passe, la double authentification et les sessions s'y modifient, jamais dans Tiktaalik** : l'application ne voit pas le mot de passe de l'utilisateur ;
+- **« Se déconnecter »**. La déconnexion ne supprime aucun dessin. Si le serveur ne confirme pas, l'écran le dit et conserve l'état connecté plutôt que d'afficher une déconnexion qui n'a pas eu lieu.
+
+Visité sans être connecté, l'écran propose la connexion et rappelle que se connecter ne met pour l'instant aucun dessin à l'abri : la sauvegarde en ligne n'est pas en service, le seul filet reste « Sauvegarder mes dessins ».
+
 ---
 
 ## SketchScreen

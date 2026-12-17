@@ -77,8 +77,34 @@ export const config = {
     clientSecret: envStr('OIDC_CLIENT_SECRET', ''),
     redirectUri: envStr('OIDC_REDIRECT_URI', ''),
     scopes: envStr('OIDC_SCOPES', 'openid email profile offline_access'),
+
+    // Où l'utilisateur gère son compte — mot de passe, MFA, sessions.
+    //
+    // Cette page appartient à l'IdP, jamais à Tiktaalik : en OIDC l'application
+    // ne voit pas le mot de passe, et c'est précisément ce qu'on achète. Le
+    // changer depuis le BFF supposerait un jeton d'administration Authentik et
+    // court-circuiterait ses flows, son MFA et ses politiques.
+    accountUrl: envStr('ACCOUNT_URL', defaultAccountUrl(envStr('OIDC_ISSUER', ''))),
   },
 } as const;
+
+/**
+ * Page « mon compte » d'Authentik, déduite de l'origine de l'issuer.
+ *
+ * Chemin propre à Authentik (`/if/user/`), d'où la variable d'échappement
+ * `ACCOUNT_URL` : un autre IdP, ou une version qui déplacerait cette page, se
+ * règle par configuration plutôt que par un correctif.
+ */
+function defaultAccountUrl(issuer: string): string {
+  if (issuer === '') return '';
+  try {
+    return new URL(issuer).origin + '/if/user/#/settings';
+  } catch {
+    // Un issuer malformé est signalé par la découverte OIDC, avec un message qui
+    // désigne sa cause. Inutile d'échouer ici sur un lien d'agrément.
+    return '';
+  }
+}
 
 /**
  * L'authentification ne s'active que si les quatre valeurs sont présentes.

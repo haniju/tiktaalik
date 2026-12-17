@@ -47,10 +47,21 @@ Sortie du stockage navigateur vers un BFF Node auto-hébergé, avec authentifica
 **Phasage** :
 
 1. ✅ Squelette BFF — Fastify, statique, `/api/health`, proxy Vite. **Déployé en production le 2026-12-17** sur `archipels4`, derrière Traefik, à https://tiktaalikbeta.haniju.fr
-2. 🔨 OIDC — **code livré le 2026-12-17, jamais éprouvé de bout en bout.** Socle SQLite + magasin de sessions (PR #4), flow Authorization Code + PKCE S256, refresh paresseux, 4 routes `/auth/*` et `/api/me` (PR #5). Voir « Ce qui n'a jamais été testé » ci-dessous.
+2. ✅ OIDC — socle SQLite + magasin de sessions (PR #4), flow Authorization Code + PKCE S256, refresh paresseux, 4 routes `/auth/*` et `/api/me` (PR #5). **Parcours complet éprouvé contre le vrai Authentik le 2026-12-17** sur la beta en production : redirection, échange du code, session, `/api/me` authentifié.
 3. ⬜ S3 + SQLite — CRUD dessins/images sur Garage, cloisonnement par `sub`, soft delete
 4. ⬜ Bascule front — IndexedDB en réplique + outbox, upload one-shot de l'existant. `navigator.storage.persist()` **déjà fait** (avancé hors phase le 2026-12-17 suite à la perte de dessins, voir Issues connues)
-5. ⬜ Durcissement PWA — `navigateFallbackDenylist`, tests hors ligne en standalone
+5. 🔨 Durcissement PWA — `navigateFallbackDenylist` **fait** (branche `feat/auth-front`) ; tests hors ligne en standalone à faire
+
+**Hors phasage, livré le 2026-12-18 (branche `feat/auth-front`)** : connexion et déconnexion
+dans l'interface, écran « Mon compte ». Avancé avant la phase 3 parce que le flow OIDC
+n'était atteignable qu'en tapant une URL à la main — invérifiable sur téléphone, donc
+intestable là où l'application s'utilise. Se connecter ne met encore aucun dessin à l'abri :
+l'identité est établie, la synchronisation reste à faire.
+
+**Pas de changement de mot de passe dans l'application, et ce n'est pas un reste à faire** :
+en OIDC l'application ne voit jamais le mot de passe. L'écran Profil renvoie vers la page
+compte d'Authentik. L'implémenter demanderait un jeton d'administration dans le BFF et
+court-circuiterait flows, MFA et politiques de l'IdP.
 
 **Conséquence** : `deploy-beta.sh` (push FTP vers Pulseheberg) devient caduc pour ce domaine — l'hébergement statique ne peut pas faire tourner de process Node.
 
@@ -61,16 +72,18 @@ Sortie du stockage navigateur vers un BFF Node auto-hébergé, avec authentifica
 À traiter en priorité dans la prochaine session — ce sont des angles morts, pas des
 fonctionnalités manquantes :
 
-1. **Le parcours de connexion OIDC complet.** Jamais joué contre le vrai Authentik : le
-   secret client n'existe que sur `archipels4`. Le code est couvert sur ses chemins d'erreur
-   (503 sans configuration, 502 IdP injoignable, 400 callback sans cookie) mais pas sur son
-   chemin nominal. Test : ouvrir `https://tiktaalikbeta.haniju.fr/auth/login`, s'authentifier,
-   vérifier la redirection vers `/`, puis `GET /api/me`.
-   → L'échec le plus probable est un `redirect_uri` divergeant d'un caractère.
-2. **La restauration réelle d'une sauvegarde sur appareil.** Le scénario qui justifie la
+1. ~~**Le parcours de connexion OIDC complet.**~~ ✅ Joué contre le vrai Authentik le
+   2026-12-17 depuis `https://tiktaalikbeta.haniju.fr/auth/login` : redirection, échange du
+   code, session créée, `/api/me` authentifié.
+2. **La connexion depuis l'interface, et en PWA installée.** Les items de menu et l'écran
+   Profil sont livrés mais n'ont été éprouvés qu'en navigateur de bureau. Le point sensible
+   est la PWA : la redirection vers Authentik sort du contexte « app » sur certains
+   navigateurs mobiles, et le service worker intercepte les navigations — d'où le
+   `navigateFallbackDenylist`, lui non plus pas encore vérifié sur appareil.
+3. **La restauration réelle d'une sauvegarde sur appareil.** Le scénario qui justifie la
    fonctionnalité — sauvegarder, désinstaller la PWA, réinstaller, restaurer — n'a pas été
    joué. Seule la logique pure est couverte (17 tests).
-3. **La PWA servie par le BFF, sur téléphone.** Le service worker a pu mettre en cache la
+4. **La PWA servie par le BFF, sur téléphone.** Le service worker a pu mettre en cache la
    version servie par Pulseheberg. Désinstaller puis réinstaller pour repartir propre, et
    vérifier qu'aucun avertissement `[storage] stockage non persistant` n'apparaît.
 

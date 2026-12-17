@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { HashRouter, Routes, Route } from 'react-router-dom';
 import { HomeScreen } from './components/HomeScreen';
 import { SketchScreenLoader } from './components/SketchScreenLoader';
+import { ProfileScreen } from './components/ProfileScreen';
+import { AuthProvider } from './hooks/useAuth';
 import { migrateFromLocalStorage, isMigrationDone } from './utils/db';
 import { requestPersistentStorage } from './utils/persistentStorage';
 
@@ -95,11 +97,14 @@ export default function App() {
   }
 
   return (
-    <HashRouter>
-      <Routes>
-        <Route path="/" element={<HomeScreen />} />
-        <Route path="/sketch/:id" element={<SketchScreenLoader />} />
-      </Routes>
-    </HashRouter>
+    <AuthProvider>
+      <HashRouter>
+        <Routes>
+          <Route path="/" element={<HomeScreen />} />
+          <Route path="/sketch/:id" element={<SketchScreenLoader />} />
+          <Route path="/profile" element={<ProfileScreen />} />
+        </Routes>
+      </HashRouter>
+    </AuthProvider>
   );
 }

@@ -38,6 +38,12 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // ⚠️ Sans cette liste, le service worker répondrait `index.html` depuis
+        // le cache aux navigations vers /auth/* et /api/* : la connexion
+        // paraîtrait « ne rien faire » en PWA installée, alors qu'elle marche
+        // en onglet normal. Le symptôme ne désigne pas sa cause — le SW n'est
+        // actif qu'après installation.
+        navigateFallbackDenylist: [/^\/auth\//, /^\/api\//],
       },
     }),
   ],

@@ -121,6 +121,9 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       sub: session.userSub,
       email: fresh.email ?? null,
       name: fresh.name ?? null,
+      // Le front ne connaît pas l'issuer — c'est une variable serveur. Sans ce
+      // champ il devrait coder en dur l'URL d'Authentik dans le bundle.
+      accountUrl: config.oidc.accountUrl || null,
     });
   });
 }

@@ -7,20 +7,22 @@ first-party (phase 2). Un front et une API sur deux sous-domaines imposeraient
 
 Requiert **Node ≥ 20**.
 
-## État : phases 1 et 2 livrées
+## État : phases 1, 2 et 4 (front) livrées
 
 **Fait** — squelette Fastify, service des fichiers statiques, `GET /api/health`, arrêt
 propre ; base SQLite et magasin de sessions ; flow OIDC Authorization Code + PKCE S256
-(`/auth/login`, `/auth/callback`, `/auth/logout`, `/api/me`).
+(`/auth/login`, `/auth/callback`, `/auth/logout`, `/api/me`) ; connexion, déconnexion et
+écran « Mon compte » côté front.
 
-**À venir** — S3 sur Garage et métadonnées des dessins (phase 3).
+**Parcours de connexion vérifié contre le vrai Authentik le 2026-12-17** (beta en
+production) : redirection, échange du code, création de session, `/api/me` authentifié.
 
-> ⚠️ **L'authentification n'est branchée nulle part côté front** : ni bouton de connexion,
-> ni appel à `/api/me`. L'application reste utilisable sans compte, délibérément — la
-> bascule du front est la phase 4.
->
-> ⚠️ **Le parcours de connexion n'a jamais été joué contre le vrai Authentik.** Seuls les
-> chemins d'erreur sont vérifiés. Voir `docs/tracking.md` § « Ce qui n'a jamais été testé ».
+**À venir** — S3 sur Garage et métadonnées des dessins (phase 3), puis la synchronisation
+elle-même.
+
+> ⚠️ **Se connecter ne change encore rien aux dessins** : ils restent dans l'IndexedDB de
+> l'appareil. L'application s'utilise sans compte, délibérément. La connexion ne fait pour
+> l'instant qu'établir une identité, en préparation de la synchronisation.
 
 ## Développement
 
@@ -227,6 +229,17 @@ démarrage, avec une erreur qui ne désigne pas sa cause.
 | `GET /auth/callback` | valide la réponse, échange le code, crée la session, redirige vers `/` |
 | `POST /auth/logout` | détruit la session, efface le cookie |
 | `GET /api/me` | identité de l'utilisateur connecté, ou 401 |
+
+`/api/me` renvoie aussi `accountUrl` : la page compte de l'IdP, vers laquelle l'écran
+Profil renvoie. Le front ne connaît pas l'issuer — sans ce champ, l'URL d'Authentik
+serait codée en dur dans le bundle.
+
+### Pourquoi aucun changement de mot de passe dans l'application
+
+Il n'y en a pas, et ce n'est pas un manque. En OIDC, Tiktaalik ne voit jamais le mot de
+passe — c'est l'intérêt même de déléguer l'authentification. L'implémenter ici supposerait
+un jeton d'administration Authentik dans le BFF, et court-circuiterait ses flows, son MFA
+et ses politiques de mot de passe. L'écran Profil renvoie donc vers `ACCOUNT_URL`.
 
 **Activation** : les routes ne fonctionnent que si `OIDC_ISSUER`, `OIDC_CLIENT_ID`,
 `OIDC_CLIENT_SECRET` et `OIDC_REDIRECT_URI` sont tous renseignés. Sinon elles répondent
