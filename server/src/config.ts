@@ -70,7 +70,29 @@ export const config = {
   databasePath: path.resolve(envStr('DATABASE_PATH', path.join(repoRoot, 'data', 'tiktaalik.db'))),
 
   sessionSecret: requireInProduction('SESSION_SECRET'),
+
+  oidc: {
+    issuer: envStr('OIDC_ISSUER', ''),
+    clientId: envStr('OIDC_CLIENT_ID', ''),
+    clientSecret: envStr('OIDC_CLIENT_SECRET', ''),
+    redirectUri: envStr('OIDC_REDIRECT_URI', ''),
+    scopes: envStr('OIDC_SCOPES', 'openid email profile offline_access'),
+  },
 } as const;
+
+/**
+ * L'authentification ne s'active que si les quatre valeurs sont présentes.
+ *
+ * Tout ou rien, volontairement : une configuration à moitié renseignée produit
+ * des échecs au milieu du parcours de connexion — après la redirection vers
+ * l'IdP, là où l'utilisateur ne peut plus rien faire. Mieux vaut un service qui
+ * annonce franchement que l'authentification est hors service.
+ */
+export const isAuthConfigured: boolean =
+  config.oidc.issuer !== '' &&
+  config.oidc.clientId !== '' &&
+  config.oidc.clientSecret !== '' &&
+  config.oidc.redirectUri !== '';
 
 /**
  * Obligatoire en production, vide ailleurs.
