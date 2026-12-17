@@ -64,4 +64,28 @@ export const config = {
   // http://localhost:5173, où un cookie `Secure` serait purement et simplement
   // refusé par le navigateur.
   cookieSecure: envBool('COOKIE_SECURE', isProduction),
+
+  // Défaut relatif à la racine du dépôt, qui vaut `/app` dans le conteneur :
+  // accordé au volume monté sur `/app/data` par docker-compose.yml.
+  databasePath: path.resolve(envStr('DATABASE_PATH', path.join(repoRoot, 'data', 'tiktaalik.db'))),
+
+  sessionSecret: requireInProduction('SESSION_SECRET'),
 } as const;
+
+/**
+ * Obligatoire en production, vide ailleurs.
+ *
+ * Un secret de session absent ne doit pas se traduire par une valeur par
+ * défaut : des cookies signés avec une clé connue — ou vide — se forgent. En
+ * développement l'absence est tolérée, le trafic n'ayant rien à protéger.
+ */
+function requireInProduction(name: string): string {
+  const value = envStr(name, '');
+  if (isProduction && value === '') {
+    throw new Error(
+      `Variable d'environnement ${name} manquante — obligatoire en production. ` +
+        'La générer avec : openssl rand -base64 32',
+    );
+  }
+  return value;
+}

@@ -24,3 +24,6 @@ playwright/.cache
 # Médias de travail à la racine : alourdissent le contexte de build pour rien.
 *.webm
 *.mp4
+
+# Base SQLite locale : le conteneur monte un volume à la place.
+data

@@ -23,15 +23,28 @@ RUN npm --prefix server ci
 COPY . .
 RUN npm run build && npm run server:build
 
+# ── Dépendances de production du BFF ─────────────────────────────────────────
+# Étape séparée parce que better-sqlite3 se compile : prebuild-install ne trouve
+# pas de binaire pour Node 22 et retombe sur node-gyp, qui exige python3 et une
+# toolchain C++. Celle-ci n'a rien à faire dans l'image finale — seul le
+# `node_modules` produit en sort.
+FROM node:22-bookworm-slim AS deps
+WORKDIR /app
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 make g++ \
+ && rm -rf /var/lib/apt/lists/*
+COPY server/package.json server/package-lock.json ./server/
+RUN npm --prefix server ci --omit=dev && npm cache clean --force
+
 # ── Image finale ─────────────────────────────────────────────────────────────
 FROM node:22-bookworm-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 
-# Seules les dépendances de production du BFF : le front n'est plus que des
-# fichiers statiques, ses dépendances de build ne servent plus à rien ici.
-COPY server/package.json server/package-lock.json ./server/
-RUN npm --prefix server ci --omit=dev && npm cache clean --force
+# ⚠️ Doit partager la base de `deps` : un binaire natif compilé contre une autre
+# version de glibc — ou contre musl — ne se chargerait pas au démarrage.
+COPY --from=deps /app/server/node_modules ./server/node_modules
+COPY server/package.json ./server/
 
 # ⚠️ La structure du dépôt doit être conservée telle quelle : `config.ts` résout
 # le dossier statique par `../..` depuis `server/dist`, donc `dist/` doit rester

@@ -35,7 +35,7 @@ Sortie du stockage navigateur vers un BFF Node auto-hébergé, avec authentifica
 **Phasage** :
 
 1. ✅ Squelette BFF — Fastify, statique, `/api/health`, proxy Vite. **Déployé en production le 2026-12-17** sur `archipels4`, derrière Traefik, à https://tiktaalikbeta.haniju.fr
-2. ⬜ OIDC — `openid-client` v6, PKCE S256, session 30 j glissante, refresh paresseux interne
+2. 🔨 OIDC — `openid-client` v6, PKCE S256, session 30 j glissante, refresh paresseux interne. **Socle fait** : SQLite + magasin de sessions + étape Docker de compilation native (2026-12-17). Reste le flow OIDC lui-même.
 3. ⬜ S3 + SQLite — CRUD dessins/images sur Garage, cloisonnement par `sub`, soft delete
 4. ⬜ Bascule front — IndexedDB en réplique + outbox, upload one-shot de l'existant. `navigator.storage.persist()` **déjà fait** (avancé hors phase le 2026-12-17 suite à la perte de dessins, voir Issues connues)
 5. ⬜ Durcissement PWA — `navigateFallbackDenylist`, tests hors ligne en standalone
