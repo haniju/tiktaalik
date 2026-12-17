@@ -41,6 +41,17 @@ export default defineConfig({
       },
     }),
   ],
+  // En dev, le front est servi par Vite (5173) et l'API par le BFF (3000). Le proxy
+  // ramène les deux sur une origine unique, comme en prod où Fastify sert dist/ —
+  // sans quoi le cookie de session de la phase 2 deviendrait cross-site en dev
+  // uniquement, et on déboguerait un problème qui n'existe pas en production.
+  // Conséquence : la redirect URI de dev est celle de Vite, http://localhost:5173/auth/callback.
+  server: {
+    proxy: {
+      '/api': { target: 'http://localhost:3000', changeOrigin: false },
+      '/auth': { target: 'http://localhost:3000', changeOrigin: false },
+    },
+  },
   define: {
     __APP_VERSION__: JSON.stringify(version),
     __BUILD_TIME__: JSON.stringify(new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })),
@@ -62,6 +73,9 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',
-    exclude: ['node_modules', 'tests'],
+    // Globs récursifs : 'node_modules' seul ne matchait que celui de la racine et
+    // laissait Vitest explorer server/node_modules. `server/**` exclut le BFF, qui
+    // a sa propre chaîne de test côté Node.
+    exclude: ['**/node_modules/**', 'tests/**', 'server/**'],
   },
 })

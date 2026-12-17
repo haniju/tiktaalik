@@ -10,6 +10,51 @@
 | `dev` | main | Branche de développement active |
 | `refactor/sketchscreen-decomp` | main | COMPLETE — mergé dans main |
 | `feat/unified-color-picker` | refactor/sketchscreen-decomp | COMPLETE — mergé dans main via dev |
+| `feat/backend-s3-oidc` | dev | EN COURS — backend S3 + auth OIDC (phase 1/5 faite) |
+
+## En cours
+
+### Backend S3 + OIDC (branche `feat/backend-s3-oidc`, 2026-08-01)
+
+Sortie du stockage navigateur vers un BFF Node auto-hébergé, avec authentification Authentik.
+
+**Décisions d'architecture actées** :
+
+| Sujet | Décision |
+|---|---|
+| Hébergement | BFF auto-hébergé à côté de Garage, **même origine** que le front (`tiktaalikbeta.haniju.fr`) |
+| Métadonnées | SQLite (index, ordre, propriétaire, sessions) + S3 pour les payloads |
+| Cible | Android uniquement — iOS/Safari hors périmètre |
+| Utilisateurs | Plusieurs comptes, dessins strictement privés, pas de partage |
+| Jetons | Pattern BFF : jamais exposés au navigateur, cookie de session opaque |
+
+**Phasage** :
+
+1. ✅ Squelette BFF — Fastify, statique, `/api/health`, proxy Vite. **Déployé en production le 2026-12-17** sur `archipels4`, derrière Traefik, à https://tiktaalikbeta.haniju.fr
+2. ⬜ OIDC — `openid-client` v6, PKCE S256, session 30 j glissante, refresh paresseux interne
+3. ⬜ S3 + SQLite — CRUD dessins/images sur Garage, cloisonnement par `sub`, soft delete
+4. ⬜ Bascule front — IndexedDB en réplique + outbox, upload one-shot de l'existant. `navigator.storage.persist()` **déjà fait** (avancé hors phase le 2026-12-17 suite à la perte de dessins, voir Issues connues)
+5. ⬜ Durcissement PWA — `navigateFallbackDenylist`, tests hors ligne en standalone
+
+**Conséquence** : `deploy-beta.sh` (push FTP vers Pulseheberg) devient caduc pour ce domaine — l'hébergement statique ne peut pas faire tourner de process Node.
+
+**En attente** : Secret Access Key S3 (bloquant phase 3) ; rotation du client secret Authentik après mise en place.
+
+### Environnement de déploiement (relevé le 2026-12-17)
+
+| Élément | Valeur |
+|---|---|
+| Hôte | `archipels4`, Ubuntu 26.04.1, LAN `192.168.1.127`, IP publique `78.199.100.225` |
+| Dépôt sur l'hôte | `~/apps/tiktaalik`, clé de déploiement GitHub en lecture seule |
+| Reverse proxy | Traefik v3.7.17, entrypoint `websecure`, résolveur `letsencrypt` |
+| Réseau Docker | **`services`** (partagé avec Authentik, Garage, Nextcloud, umami…) |
+| Briques des phases 2-3 | Authentik `2026.5` et Garage `v1.3.1` déjà en service sur l'hôte |
+
+**Pièges rencontrés, pour mémoire** :
+
+- Le port 3000 de l'hôte est pris par umami — le conteneur ne publie aucun port, Traefik le joint par le réseau interne. Ne pas ajouter de section `ports:`.
+- Plesk crée une **zone DNS dédiée** pour chaque sous-domaine : corriger l'enregistrement dans la zone parente `haniju.fr` est sans effet, la zone enfant le masque. Il fallait aussi **supprimer l'AAAA**, qui renvoyait le trafic IPv6 — et le challenge Let's Encrypt — vers Pulseheberg.
+- Le site statique subsiste chez Pulseheberg comme recours : le sous-domaine Plesk est conservé pour l'instant, et avec lui sa zone DNS. À supprimer une fois la migration éprouvée.
 
 ## Phases complétées
 
@@ -126,8 +171,19 @@ Diagnostic et nettoyage de la dette technique documentée :
 
 ## Issues connues
 
+- **Perte de dessins sur terminal beta (2026-12-17) — cause identifiée, atténuée.** Tous les dessins ont disparu de la Home sur un terminal Android en PWA, sans mise à jour récente de l'app. Diagnostic via `navigator.storage.estimate()` : `indexedDB: 1761` octets (base vide) contre `caches: 1178624` — la base a été évincée par le système, pas un échec de lecture. Données non récupérables (IndexedDB n'a ni corbeille ni journal). Cause : `navigator.storage.persist()` n'était jamais appelé ⇒ stockage *best-effort*. Corrigé par `requestPersistentStorage()` + remontée visible des erreurs de lecture. **Reste à faire** : export/import JSON de la bibliothèque, seul filet réel — reporté après la connexion S3 Archipels4.
 - Pinch zoom pendant édition texte sort du mode editing — limitation connue, différée
 - ESLint 14 erreurs restantes (`no-unused-vars`, `no-empty`, `no-explicit-any` dans useToolState) — pre-existantes, à traiter progressivement
+
+## Dette durabilité (critères non satisfaits)
+
+Référence : `docs/behavior.md` § « Durabilité & stabilité des données », table de correspondance dans `docs/implementation.md` § « Durabilité & stabilité — critères et mécanismes ».
+
+- **D9 copie hors appareil** — stockage mono-terminal, point de défaillance unique. Couvert par les phases 2-3 du backend S3 + OIDC.
+- **D10 export/import de la bibliothèque** — aucun format restaurable (l'export multi-format produit des images). Reporté après la connexion S3 Archipels4.
+- **D11 vérification d'intégrité** — pas de détection de bibliothèque partiellement corrompue.
+- **D7 quota (partiel)** — `estimateStorageAvailable()` ne garde que l'import d'images ; `dbPutDrawing` peut échouer sur quota sans message dédié.
+- **D3 dégradation annoncée (partiel)** — un refus de `persist()` part en `console.warn` seulement, l'utilisateur n'en sait rien.
 
 ## Cibles d'architecture (décisions en attente)
 

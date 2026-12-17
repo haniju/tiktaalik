@@ -1,0 +1,67 @@
+import 'dotenv/config';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+
+// `src/` (exécuté par tsx) et `dist/` (compilé par tsc) sont au même niveau sous `server/` :
+// la remontée vers la racine du dépôt est donc identique dans les deux modes.
+const repoRoot = path.resolve(moduleDir, '..', '..');
+
+function envStr(name: string, fallback: string): string {
+  const raw = process.env[name];
+  return raw === undefined || raw === '' ? fallback : raw;
+}
+
+function envInt(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  if (Number.isNaN(parsed)) {
+    throw new Error(`Variable d'environnement ${name} invalide : "${raw}" n'est pas un entier`);
+  }
+  return parsed;
+}
+
+// Échoue bruyamment plutôt que de coercer : une valeur mal orthographiée qui
+// retomberait silencieusement sur `false` désactiverait le flag Secure du cookie
+// de session en production.
+function envBool(name: string, fallback: boolean): boolean {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === 'true' || normalized === '1') return true;
+  if (normalized === 'false' || normalized === '0') return false;
+  throw new Error(
+    `Variable d'environnement ${name} invalide : "${raw}" n'est pas un booléen (true/false/1/0)`,
+  );
+}
+
+const nodeEnv = envStr('NODE_ENV', 'development');
+
+export const isProduction = nodeEnv === 'production';
+
+export const config = {
+  nodeEnv,
+  // Défaut volontairement sur la loopback : le process n'est jamais exposé
+  // directement, c'est le reverse proxy qui porte le TLS et la façade publique.
+  // ⚠️ En conteneur derrière Traefik, il FAUT passer HOST=0.0.0.0 : depuis un
+  // autre conteneur, la loopback n'est pas joignable.
+  host: envStr('HOST', '127.0.0.1'),
+  port: envInt('PORT', 3000),
+  logLevel: envStr('LOG_LEVEL', 'info'),
+  staticDir: path.resolve(envStr('STATIC_DIR', path.join(repoRoot, 'dist'))),
+
+  // Flag `Secure` du cookie de session — consommé en phase 2.
+  //
+  // Piloté par l'environnement et NON par `request.protocol` / X-Forwarded-Proto,
+  // bien que `trustProxy` rende ce dernier disponible : cet en-tête est falsifiable
+  // par quiconque atteint le process sans passer par Traefik, et surtout un cookie
+  // de session qui perdrait silencieusement son `Secure` en production serait une
+  // régression invisible. L'environnement, lui, échoue de façon déterministe.
+  //
+  // Défaut : actif en production, inactif ailleurs — en dev le front est servi sur
+  // http://localhost:5173, où un cookie `Secure` serait purement et simplement
+  // refusé par le navigateur.
+  cookieSecure: envBool('COOKIE_SECURE', isProduction),
+} as const;

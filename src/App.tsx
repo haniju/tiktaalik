@@ -3,6 +3,7 @@ import { HashRouter, Routes, Route } from 'react-router-dom';
 import { HomeScreen } from './components/HomeScreen';
 import { SketchScreenLoader } from './components/SketchScreenLoader';
 import { migrateFromLocalStorage, isMigrationDone } from './utils/db';
+import { requestPersistentStorage } from './utils/persistentStorage';
 
 const SLIDER_CSS = `
 .app-slider {
@@ -62,6 +63,17 @@ export default function App() {
     if (ready) return;
     migrateFromLocalStorage().then(() => setReady(true));
   }, [ready]);
+
+  // Protéger IndexedDB contre l'éviction par le système (stockage best-effort
+  // sinon : Android peut purger la base sans prévenir). Indépendant du rendu —
+  // on ne bloque pas l'affichage sur le résultat.
+  useEffect(() => {
+    requestPersistentStorage().then(result => {
+      if (result !== 'persisted') {
+        console.warn(`[storage] stockage non persistant (${result}) — la base peut être purgée par le système`);
+      }
+    });
+  }, []);
 
   // Injecter le CSS des sliders une seule fois
   useEffect(() => {

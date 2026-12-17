@@ -27,11 +27,17 @@ function migrateDrawing(d: Drawing): Drawing {
 }
 
 export function useDrawingStorage() {
+  /**
+   * Lit toute la bibliothèque.
+   *
+   * Laisse volontairement remonter l'erreur : un `catch` qui renvoie `[]`
+   * rendrait « base vide » et « base illisible » indiscernables, et la galerie
+   * afficherait « Aucun dessin » alors que les données sont peut-être intactes.
+   * L'appelant doit distinguer les deux cas.
+   */
   const getAll = async (): Promise<Drawing[]> => {
-    try {
-      const drawings = await dbGetAllDrawings();
-      return drawings.map(migrateDrawing);
-    } catch { return []; }
+    const drawings = await dbGetAllDrawings();
+    return drawings.map(migrateDrawing);
   };
 
   const save = async (drawing: Drawing): Promise<boolean> => {

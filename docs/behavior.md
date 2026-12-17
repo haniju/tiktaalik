@@ -46,6 +46,16 @@ Les dessins apparaissent dans un ordre personnalisable (voir Réordonnancement).
 - **Suppression** : via la barre d'actions en mode sélection. Boîte de confirmation avant suppression.
 - **Renommage** : via la barre d'actions en mode sélection. Popup de saisie du nouveau nom. En mode dessin, le titre dans la barre supérieure est aussi éditable au tap (inline).
 
+### Erreur de lecture de la bibliothèque
+
+Si le stockage de l'appareil ne répond pas, la galerie **n'affiche pas « Aucun dessin »** : elle affiche « Impossible de lire tes dessins », précise que les dessins ne sont pas forcément perdus, invite à ne rien créer par-dessus, et propose un bouton **Réessayer** qui relance la lecture.
+
+Cette distinction est importante : une galerie vide à tort pousse l'utilisateur à recréer des dessins, ce qui écrit par-dessus des données peut-être intactes. Voir « Durabilité & stabilité des données », critère S1.
+
+### Persistance du stockage
+
+Au démarrage, l'app demande au navigateur de marquer son stockage comme persistant, afin que le système n'efface pas les dessins quand l'appareil manque de place. Sur une app installée (PWA), la permission est généralement accordée sans question. Si elle est refusée, l'app continue de fonctionner normalement — mais les données restent exposées à un effacement par le système. Voir « Durabilité & stabilité des données », critères D2 et D3.
+
 ### Version & mise à jour
 
 Un badge en bas affiche la version de l'app et l'horodatage du dernier build. Il est cliquable et ouvre le panneau À propos.
@@ -460,6 +470,53 @@ En mode Debug (toggle dans le menu déroulant), les **points enregistrés** de c
 - **Points bleus** : aérographe
 
 Cela permet de visualiser l'espacement entre les points échantillonnés et de comprendre pourquoi la gomme peut « rater » un trait : elle ne compare le doigt qu'aux points enregistrés, pas aux segments entre ces points.
+
+---
+
+## Durabilité & stabilité des données
+
+Cette section énonce les **exigences non fonctionnelles** que toute implémentation de Tiktaalik doit satisfaire, quelle que soit la technologie. Elles sont au même rang que les comportements décrits plus haut : une app qui dessine correctement mais perd les dessins n'est pas une app équivalente.
+
+Le vocabulaire : « stockage local » désigne le magasin de données de l'appareil, « réglages » les préférences légères, « bibliothèque » l'ensemble des dessins.
+
+### Principe directeur
+
+**Un dessin terminé appartient à l'utilisateur, pas à l'appareil.** Toute perte de données est un défaut de premier ordre, et tout échec de stockage doit être visible plutôt que silencieux.
+
+### Critères de durabilité
+
+| # | Critère | Exigence |
+|---|---|---|
+| **D1** | Relecture garantie | Toute sauvegarde confirmée doit être relisible après fermeture de l'app, kill système, redémarrage de l'appareil ou rechargement de la page. |
+| **D2** | Stockage durable demandé | L'app doit demander explicitement au système de marquer son stockage comme durable (non évinçable), dès le démarrage. Un stockage par défaut « best-effort » est purgeable sans préavis. |
+| **D3** | Dégradation annoncée | Si la durabilité est refusée par le système, l'app continue de fonctionner mais le fait doit être traçable (journal, et à terme signalé à l'utilisateur). |
+| **D4** | Perte bornée dans le temps | En cas d'interruption brutale, la perte maximale est l'activité depuis la dernière sauvegarde automatique (délai cible : 4 s d'inactivité, plus sauvegarde immédiate aux sorties d'écran). |
+| **D5** | Isolation des écritures | Chaque dessin est écrit indépendamment. Une écriture interrompue ou corrompue ne doit jamais endommager les autres dessins ni la bibliothèque entière. Interdit : sérialiser toute la bibliothèque dans une seule entrée. |
+| **D6** | Migration non destructive | Une migration de format ou de magasin n'efface la source qu'après écriture confirmée de la cible. Interrompue, elle reprend au lancement suivant sans perte ni doublon. |
+| **D7** | Quota géré proprement | Quand l'espace manque, l'écriture est refusée avec un message explicite plutôt que d'échouer à moitié. Aucune écriture partielle ne doit laisser un dessin dans un état illisible. *(Satisfait pour l'import d'images ; pas encore pour la sauvegarde des dessins.)* |
+| **D8** | Intégrité référentielle | Toute image référencée par un dessin doit exister dans le stockage ; les images orphelines (importées puis retirées) sont nettoyées, y compris après un kill de l'app. |
+
+### Critères de stabilité
+
+| # | Critère | Exigence |
+|---|---|---|
+| **S1** | Vide ≠ illisible | Une erreur de lecture ne doit **jamais** se présenter comme une bibliothèque vide. L'app affiche une erreur distincte, invite à ne rien créer par-dessus et propose de réessayer. C'est le critère le plus important de cette section : confondre les deux cas conduit l'utilisateur à écraser lui-même des données intactes. |
+| **S2** | Échec visible | Toute opération de stockage qui échoue remonte l'erreur. Interdit : rattraper une exception de lecture en renvoyant un résultat vide. |
+| **S3** | Reprise d'écran | Quitter l'app et revenir, ou recharger la page, rend l'écran en cours — le dessin ouvert reste ouvert. |
+| **S4** | Restauration du contexte | À la réouverture d'un dessin, son zoom, sa position, son outil et ses palettes sont restaurés tels quels. |
+| **S5** | Compatibilité cible | Fonctionnement garanti sur **Android 9+ (Chrome ≥ 69)**. Aucune API runtime absente de cette cible sans repli. Le code est transpilé en ES2018. |
+
+### Critères non couverts à ce jour
+
+Ils sont listés ici parce qu'une implémentation équivalente doit les traiter, pas parce qu'ils sont satisfaits :
+
+| # | Critère | État |
+|---|---|---|
+| **D9** | **Copie hors appareil** — la bibliothèque doit exister ailleurs que sur un seul terminal. | ❌ Non couvert. Le stockage est mono-appareil : perdre ou effacer l'appareil perd tout. C'est l'objet du chantier backend (synchronisation serveur). |
+| **D10** | **Export/import de la bibliothèque** — l'utilisateur doit pouvoir produire une sauvegarde lisible et la réinjecter. | ❌ Non couvert. L'export multi-format existant produit des **images** (PNG/JPG/WebP/SVG), pas des données restaurables : ce n'est pas une sauvegarde. |
+| **D11** | **Vérification d'intégrité** — détecter une bibliothèque partiellement corrompue plutôt que d'échouer à l'ouverture d'un dessin. | ❌ Non couvert. |
+
+> **Incident de référence (2026-12-17)** : sur un terminal de test, la totalité des dessins a disparu sans mise à jour de l'app ni action de l'utilisateur — le système d'exploitation avait purgé le stockage local, resté en mode « best-effort » faute d'avoir été marqué durable (critère D2, alors non satisfait). Données non récupérables, aucune copie n'existant hors de l'appareil (D9, D10). Cet incident est la raison d'être de cette section.
 
 ### Compatibilité navigateur
 
