@@ -1,8 +1,11 @@
 import { existsSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
+import fastifyCookie from '@fastify/cookie';
 import { config } from './config.js';
 import { healthRoutes } from './routes/health.js';
+import { authRoutes } from './routes/auth.js';
 import { openDatabase, type Db } from './db.js';
 import { createSessionStore, type SessionStore } from './sessions.js';
 
@@ -35,9 +38,18 @@ export async function buildApp(): Promise<FastifyInstance> {
   const purged = app.sessions.purgeExpired();
   if (purged > 0) app.log.info(`${purged} session(s) expirée(s) purgée(s)`);
 
-  // Enregistré avant le statique : `@fastify/static` pose une route wildcard qui
-  // capturerait sinon les chemins d'API.
+  // Les cookies de session sont signés : une altération est détectée avant
+  // toute lecture en base. En développement, faute de SESSION_SECRET, une clé
+  // aléatoire par process — les sessions ne survivent pas à un redémarrage,
+  // ce qui est sans conséquence hors production.
+  await app.register(fastifyCookie, {
+    secret: config.sessionSecret || randomBytes(32).toString('hex'),
+  });
+
+  // Enregistrés avant le statique : `@fastify/static` pose une route wildcard
+  // qui capturerait sinon les chemins d'API et /auth/callback.
   await app.register(healthRoutes, { prefix: '/api' });
+  await app.register(authRoutes);
 
   // Le front est servi par ce même process — origine unique, donc cookie de session
   // first-party en phase 2.

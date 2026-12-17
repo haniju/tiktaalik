@@ -206,6 +206,84 @@ transmet que le `node_modules` produit.
 compilé contre une autre version de glibc — ou contre musl — ne se chargerait pas au
 démarrage, avec une erreur qui ne désigne pas sa cause.
 
+## Authentification OIDC
+
+`src/oidc.ts` (dialogue avec l'IdP) et `src/routes/auth.ts` (routes HTTP). Pattern BFF avec
+`openid-client` v6.
+
+| Route | Rôle |
+|---|---|
+| `GET /auth/login` | génère PKCE + `state`, redirige vers Authentik |
+| `GET /auth/callback` | valide la réponse, échange le code, crée la session, redirige vers `/` |
+| `POST /auth/logout` | détruit la session, efface le cookie |
+| `GET /api/me` | identité de l'utilisateur connecté, ou 401 |
+
+**Activation** : les routes ne fonctionnent que si `OIDC_ISSUER`, `OIDC_CLIENT_ID`,
+`OIDC_CLIENT_SECRET` et `OIDC_REDIRECT_URI` sont tous renseignés. Sinon elles répondent
+`503` et un avertissement est tracé au démarrage. Tout ou rien, volontairement : une
+configuration à moitié faite échouerait **après** la redirection vers l'IdP, là où
+l'utilisateur ne peut plus rien faire.
+
+**Découverte paresseuse** : la configuration de l'IdP est récupérée au premier usage, pas au
+démarrage. Authentik éteint n'empêche pas le BFF de servir le front — seules les routes
+d'authentification répondent `502`. Un échec de découverte n'est jamais mémorisé, sinon une
+indisponibilité passagère condamnerait l'authentification jusqu'au prochain redémarrage.
+
+### Cookies
+
+| Cookie | Contenu | Durée |
+|---|---|---|
+| `tk_sid` | identifiant de session opaque | 30 j |
+| `tk_oidc` | `code_verifier` PKCE + `state` d'une connexion en cours | 10 min |
+
+Les deux sont `HttpOnly`, signés, et `Secure` selon `cookieSecure`.
+
+⚠️ **`SameSite=Lax`, surtout pas `Strict`.** Au retour d'Authentik, le navigateur suit une
+redirection venue d'un autre site : en `Strict`, le cookie ne serait pas transmis et la
+session paraîtrait perdue au moment même de sa création. Le symptôme — « la connexion ne
+marche pas, sans message d'erreur » — ne désigne pas sa cause.
+
+Le cookie `tk_oidc` est consommé au premier passage dans `/auth/callback`, qu'il réussisse ou
+non : une tentative de connexion ne se rejoue pas, et un `code_verifier` qui traîne est un
+secret de trop.
+
+### Refresh paresseux
+
+Déclenché par l'usage, jamais par une minuterie : rien ne sert de maintenir vivants les
+jetons d'un utilisateur absent, et une tâche de fond multiplierait les appels à l'IdP sans
+bénéfice. `/api/me` renouvelle l'access token s'il expire dans moins de 30 secondes — sans
+cette marge, un jeton valable deux secondes expirerait pendant l'appel qu'on allait en faire.
+
+Si Authentik refuse le refresh token, la session est détruite et le cookie effacé : `401`
+plutôt qu'une session fantôme.
+
+Authentik ne renvoie pas toujours un nouveau refresh token ; l'ancien est alors conservé
+plutôt que perdu.
+
+### PKCE
+
+`S256` imposé explicitement. Authentik annonce aussi `plain`, qui n'offre aucune protection
+réelle — le vérifieur y circule en clair.
+
+### Vérifier la configuration du provider
+
+Le document de découverte est la source de vérité, plus fiable que de naviguer dans les
+formulaires d'Authentik :
+
+```bash
+curl -s "$OIDC_ISSUER.well-known/openid-configuration" | python3 -m json.tool
+```
+
+Vérifié le 2026-12-17 : `offline_access` présent dans `scopes_supported` (sans quoi aucun
+refresh token n'est émis, quelle que soit la durée configurée), `S256` dans
+`code_challenge_methods_supported`, `client_secret_post` dans les méthodes
+d'authentification.
+
+> Authentik **n'expose pas** de liste de grant types par provider. `grant_types_supported`
+> annonce tout (`implicit`, `password`, `device_code`…) : ce sont les capacités du serveur,
+> pas une restriction par client. Il n'y a rien à y désactiver — la sécurité vient du client
+> confidentiel et du fait que l'application ne demande jamais que `response_type=code`.
+
 ## Sessions
 
 `src/sessions.ts`. Pattern BFF : le navigateur ne détient qu'un identifiant opaque de
