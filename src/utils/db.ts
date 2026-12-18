@@ -18,14 +18,28 @@ const LS_MIGRATED_FLAG = 'idb_migrated';
 // Singleton — une seule connexion ouverte
 let dbInstance: IDBDatabase | null = null;
 
+/**
+ * Ouverture en cours, partagée par tous les appelants.
+ *
+ * ⚠️ Sans elle, `if (dbInstance)` ne protège qu'**après** qu'une connexion est
+ * établie : tous les appels faits pendant l'ouverture — et au démarrage il y en
+ * a plusieurs en parallèle (galerie, synchronisation, états de sync) — lancent
+ * chacun leur propre `indexedDB.open`. On se retrouve avec N connexions dont
+ * une seule est mémorisée ; les autres restent ouvertes et oubliées. Or une
+ * connexion oubliée est précisément ce qui bloque la prochaine montée de
+ * version, indéfiniment et sans erreur.
+ */
+let opening: Promise<IDBDatabase> | null = null;
+
 // ────────────────────────────────────────────
 // Ouverture / création de la base
 // ────────────────────────────────────────────
 
 export function openDB(): Promise<IDBDatabase> {
   if (dbInstance) return Promise.resolve(dbInstance);
+  if (opening) return opening;
 
-  return new Promise<IDBDatabase>((resolve, reject) => {
+  opening = new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
 
     req.onupgradeneeded = () => {
@@ -75,6 +89,13 @@ export function openDB(): Promise<IDBDatabase> {
 
     req.onerror = () => reject(req.error);
   });
+
+  // Quoi qu'il arrive, l'ouverture cesse d'être « en cours ». Sur échec, le
+  // prochain appel retentera franchement — c'est ce qui rend le bouton
+  // « Réessayer » de la galerie réellement efficace.
+  opening.catch(() => undefined).then(() => { opening = null; });
+
+  return opening;
 }
 
 // ────────────────────────────────────────────

@@ -783,3 +783,11 @@ existe plus d'une version du schéma, deux gestionnaires cessent d'être optionn
 
 Les deux sont nécessaires : le premier évite de rester coincé, le second évite de coincer les
 autres.
+
+**Et un troisième piège, indépendant mais aux mêmes conséquences** : `openDB()` mémorise
+l'ouverture *en cours* (`opening`), pas seulement la connexion établie. Sans cela, un garde
+`if (dbInstance)` ne protège qu'après coup : tous les appels émis pendant l'ouverture — et au
+démarrage il y en a plusieurs en parallèle (galerie, synchronisation, états de sync) — lancent
+chacun leur propre `indexedDB.open`. On obtient N connexions dont une seule est mémorisée, les
+autres restant ouvertes et oubliées. Une connexion oubliée bloque la montée de version
+suivante, indéfiniment et sans erreur.
