@@ -1,6 +1,7 @@
 import { Drawing, DrawLayer, ImageLayer, Stroke, AirbrushStroke, TextBox } from '../types';
 import { removeImagesForLayers, removeImage } from '../utils/imageStorage';
 import { dbGetAllDrawings, dbGetDrawing, dbPutDrawing, dbDeleteDrawing } from '../utils/db';
+import { markPendingDelete } from '../utils/syncState';
 
 // Migration d'un dessin sauvegardé dans l'ancien format vers la pile unifiée
 function migrateDrawing(d: Drawing): Drawing {
@@ -64,6 +65,11 @@ export function useDrawingStorage() {
       }
     }
     await dbDeleteDrawing(id);
+    // Avant d'oublier ce dessin, noter que le serveur l'ignore encore. Sans
+    // cette trace, une suppression faite hors ligne ne partirait jamais : la
+    // prochaine descente verrait le dessin vivant côté serveur, le prendrait
+    // pour une nouveauté, et le ferait réapparaître.
+    await markPendingDelete(id);
   };
 
   const rename = async (id: string, name: string): Promise<void> => {

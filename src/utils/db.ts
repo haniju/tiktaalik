@@ -1,9 +1,14 @@
 import { Drawing, DrawLayer, ImageLayer } from '../types';
 
 const DB_NAME = 'tiktaalik_db';
-const DB_VERSION = 1;
+// v2 : ajout du store `sync`. Une montée de version n'ouvre `onupgradeneeded`
+// que pour créer ce qui manque — les dessins et images existants ne sont ni
+// relus ni réécrits, donc jamais exposés à une perte.
+const DB_VERSION = 2;
 const STORE_DRAWINGS = 'drawings';
 const STORE_IMAGES = 'images';
+/** État de synchronisation par dessin — voir `src/utils/syncState.ts`. */
+export const STORE_SYNC = 'sync';
 
 // Clés localStorage utilisées par l'ancienne implémentation
 const LS_DRAWINGS_KEY = 'sketchpad_drawings';
@@ -31,6 +36,9 @@ export function openDB(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_IMAGES)) {
         db.createObjectStore(STORE_IMAGES, { keyPath: 'key' });
       }
+      if (!db.objectStoreNames.contains(STORE_SYNC)) {
+        db.createObjectStore(STORE_SYNC, { keyPath: 'id' });
+      }
     };
 
     req.onsuccess = () => {
@@ -48,11 +56,12 @@ export function openDB(): Promise<IDBDatabase> {
 // Helpers internes
 // ────────────────────────────────────────────
 
-function tx(store: string, mode: IDBTransactionMode): Promise<IDBObjectStore> {
+export function tx(store: string, mode: IDBTransactionMode): Promise<IDBObjectStore> {
   return openDB().then(db => db.transaction(store, mode).objectStore(store));
 }
 
-function reqToPromise<T>(request: IDBRequest<T>): Promise<T> {
+
+export function reqToPromise<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);

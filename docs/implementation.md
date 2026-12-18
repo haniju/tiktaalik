@@ -712,3 +712,57 @@ L'écran Profil renvoie vers la page compte de l'IdP (`accountUrl`, servi par `/
 - **Unit/integration** : Vitest avec jsdom. Setup : `src/test/setup.ts`
 - **E2E** : Playwright (config : `playwright.config.ts`, specs dans `tests/`)
 - `tests/session-restore.spec.ts` vérifie le round-trip zoom/viewport via IndexedDB (retour galerie **et** rechargement complet)
+
+## Synchronisation des dessins
+
+Quatre modules, séparés par une ligne nette : ce qui **décide** est pur et testable, ce qui
+**déclenche** et ce qui **transporte** ne décide de rien.
+
+| Fichier | Rôle |
+|---|---|
+| `src/utils/mergeDrawings.ts` | Fusion à trois voies. Pur : aucune E/S, aucun réseau |
+| `src/utils/syncState.ts` | L'ancêtre commun, dans le store IndexedDB `sync` (DB v2) |
+| `src/utils/syncApi.ts` | Les quatre routes HTTP |
+| `src/utils/syncEngine.ts` | L'enchaînement des décisions. Stockage local injecté |
+| `src/hooks/useSync.tsx` | Quand synchroniser, et l'état visible |
+
+### L'ancêtre commun, et pourquoi il n'est pas une copie
+
+La fusion ne peut rien décider sans l'état depuis lequel les deux versions ont divergé : une
+couche présente d'un côté et absente de l'autre est ambiguë — *ajoutée ici* ou *effacée
+là-bas* ? Les deux produisent la même différence et appellent des décisions opposées.
+
+Conserver l'ancêtre entier doublerait l'occupation IndexedDB — celle-là même qui a déjà été
+évincée une fois sur un terminal (voir `docs/tracking.md`, issue du 2026-12-17). On ne garde
+donc qu'un dictionnaire `id de couche → empreinte` : quelques octets par couche au lieu des
+tableaux de points, et c'est suffisant, la version distante étant téléchargée au moment de la
+fusion.
+
+L'empreinte porte sur du **JSON aux clés triées**. Sans tri, deux couches rigoureusement
+identiques construites par des chemins de code différents auraient des empreintes différentes
+— et produiraient un conflit fantôme sur un dessin que personne n'a touché.
+
+### Pièges
+
+- **`hasLocalChanges` compare des empreintes, pas `updatedAt`.** Ce dernier est touché par des
+  enregistrements qui ne changent rien au contenu ; republier à l'identique consommerait une
+  révision serveur et forcerait un échange inutile à tous les autres terminaux.
+- **`fingerprintMeta` existe parce que la fusion n'arbitre que des couches.** Sans elle,
+  renommer un dessin ou changer son fond ne serait pas détecté comme un changement et ne
+  partirait jamais. `session` (zoom, outil, palettes) en est exclu : propre à l'appareil, il
+  déclencherait une synchronisation à chaque changement de zoom.
+- **`markPendingDelete` est appelé dans `useDrawingStorage.remove`, après la suppression.**
+  L'état de synchronisation survit au dessin, délibérément : sans cette trace, une suppression
+  faite hors ligne ne partirait jamais, et la descente suivante ferait réapparaître le dessin.
+- **Les suppressions en attente partent avant la descente**, dans `syncOnce`. L'ordre inverse
+  ressusciterait ce qu'on vient de supprimer.
+- **Une métadonnée sans contenu (`missing`) n'écrase rien.** Écrire un dessin vide « parce que
+  le serveur fait autorité » détruirait du travail réel.
+- **La cadence n'est pas périodique.** `visibilitychange → hidden`, retour à la galerie, et
+  `online`, plus un filet de 15 minutes. Un envoi toutes les 10–15 s tiendrait la radio du
+  téléphone éveillée en permanence : c'est la traîne LTE qui coûte, pas les octets.
+- **`beforeunload` n'est pas utilisé** : il ne se déclenche pas quand Android tue l'app en
+  arrière-plan, ce qui est le cas ordinaire. `visibilitychange → hidden` est le seul signal
+  fiable sur mobile.
+- **Une panne de synchronisation ne remonte jamais à l'app.** Elle devient un état du témoin,
+  jamais une exception : les dessins sont en local, l'utilisateur continue de travailler.

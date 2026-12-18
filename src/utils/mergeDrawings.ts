@@ -58,7 +58,11 @@ export type MergeOutcome =
  * assez pour que deux couches distinctes ne se confondent jamais en pratique.
  */
 export function fingerprint(layer: DrawLayer): string {
-  const text = stableStringify(layer);
+  return hash(layer);
+}
+
+function hash(value: unknown): string {
+  const text = stableStringify(value);
   return fnv1a(text).toString(16) + '-' + djb2(text).toString(16);
 }
 
@@ -68,9 +72,40 @@ export function fingerprintAll(layers: DrawLayer[]): LayerFingerprints {
   return out;
 }
 
+/**
+ * Empreinte des champs **sans structure interne** du dessin.
+ *
+ * Ils ne participent pas à la fusion — ils sont arbitrés au dernier écrivain —
+ * mais ils doivent être détectés comme un changement : sans cela, renommer un
+ * dessin ou changer son fond ne déclencherait aucune synchronisation, et la
+ * modification resterait sur l'appareil indéfiniment.
+ *
+ * `session` en est exclu à dessein : zoom, outil courant et palettes sont
+ * propres à cet appareil et ne voyagent pas. Les y inclure déclencherait une
+ * synchronisation à chaque changement de zoom.
+ */
+export function fingerprintMeta(drawing: Drawing): string {
+  return hash({
+    name: drawing.name,
+    background: drawing.background,
+    showGrid: drawing.showGrid,
+    gridSettings: drawing.gridSettings,
+    canvasConfig: drawing.canvasConfig,
+  });
+}
+
 export function mergeDrawings({ base, local, remote }: MergeInput): MergeOutcome {
   const localPrints = fingerprintAll(local.layers);
   const remotePrints = fingerprintAll(remote.layers);
+
+  // Les deux versions disent déjà la même chose — y compris lorsqu'elles ont
+  // divergé de l'ancêtre *de la même façon*, ce qui arrive à chaque fois qu'un
+  // terminal reprend une fusion publiée par l'autre. Sortir ici évite de
+  // republier un contenu identique, ce qui consommerait une révision et
+  // forcerait un échange inutile à tous les autres terminaux.
+  if (sameFingerprints(localPrints, remotePrints) && fingerprintMeta(local) === fingerprintMeta(remote)) {
+    return { status: 'identical' };
+  }
 
   const localChanges = changesAgainst(base, localPrints);
   const remoteChanges = changesAgainst(base, remotePrints);
@@ -87,11 +122,16 @@ export function mergeDrawings({ base, local, remote }: MergeInput): MergeOutcome
     return { status: 'conflict', overlapping: overlapping.sort() };
   }
 
-  if (localChanges.size === 0 && remoteChanges.size === 0) {
-    return { status: 'identical' };
-  }
-
   return { status: 'merged', drawing: buildMerged(base, local, remote, localChanges, remoteChanges) };
+}
+
+function sameFingerprints(a: LayerFingerprints, b: LayerFingerprints): boolean {
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  for (const key of keys) {
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
 }
 
 /** Les identifiants dont l'état diffère de l'ancêtre : ajoutés, retirés ou modifiés. */

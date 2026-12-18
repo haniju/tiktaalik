@@ -118,6 +118,8 @@ describe('recouvrement', () => {
 
   // Le cas qui ferait boucler la synchronisation : sans cette exemption, chaque
   // appareil redemanderait un arbitrage sur le travail déjà publié par l'autre.
+  // Le résultat est `identical` et non `merged` : les deux versions disent déjà
+  // la même chose, republier consommerait une révision pour rien.
   it('la même modification des deux côtés n\'est pas un désaccord', () => {
     const base = fingerprintAll([stroke('L1')]);
     const result = mergeDrawings({
@@ -126,7 +128,7 @@ describe('recouvrement', () => {
       remote: drawing([stroke('L1', [7, 7])]),
     });
 
-    expect(result.status).toBe('merged');
+    expect(result).toEqual({ status: 'identical' });
   });
 
   it('toutes les couches en cause sont nommées', () => {

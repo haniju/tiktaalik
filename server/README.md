@@ -52,9 +52,10 @@ est sous `/app/server/dist` (voir `Dockerfile`, étape `runtime`).
 Aller-retour PUT / HEAD / GET / DELETE, avec un diagnostic nommant la cause des échecs
 courants. N'affiche jamais le secret.
 
-> ⚠️ **Se connecter ne change encore rien aux dessins** : ils restent dans l'IndexedDB de
-> l'appareil. La connexion ne fait pour l'instant qu'établir une identité, en préparation de
-> la synchronisation.
+> ⚠️ **L'arbitrage des conflits n'a pas encore d'écran.** Quand deux terminaux ont modifié les
+> mêmes couches d'un dessin, la synchronisation s'arrête sur ce dessin, le signale dans la
+> barre de version, et ne perd rien — mais l'utilisateur n'a aujourd'hui aucun moyen de
+> trancher. Les deux versions restent intactes, chacune sur son appareil.
 >
 > ⚠️ **La connexion est requise pour accéder à l'application** dès que ce serveur répond.
 > Sans session, le front n'affiche aucune route. Règle complète, exceptions hors ligne et

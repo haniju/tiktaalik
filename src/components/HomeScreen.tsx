@@ -7,6 +7,7 @@ import { useDrawingOrder } from '../hooks/useDrawingOrder';
 import { useDragToReorder } from '../hooks/useDragToReorder';
 import { useAuth } from '../hooks/useAuth';
 import { SyncIndicator } from './SyncIndicator';
+import { useSync } from '../hooks/useSync';
 import { AboutModal } from './AboutModal';
 import { getInstallPrompt, clearInstallPrompt, subscribeInstallPrompt } from '../utils/pwaInstall';
 import { buildBackup, downloadBackup, importFromFile } from '../utils/libraryBackup';
@@ -64,6 +65,7 @@ export function HomeScreen() {
   const storage = useDrawingStorage();
   const drawingOrder = useDrawingOrder();
   const auth = useAuth();
+  const { sync, lastReport } = useSync();
   const [drawings, setDrawings] = useState<Drawing[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -103,6 +105,19 @@ export function HomeScreen() {
   }, []);
 
   useEffect(() => { loadDrawings(); }, [loadDrawings]);
+
+  // Retour à la galerie : c'est le moment naturel pour publier ce qui vient
+  // d'être dessiné, et pour aller voir si un autre terminal a du neuf.
+  useEffect(() => { void sync(); }, [sync]);
+
+  // Une passe qui a changé quelque chose localement doit se voir : sans ce
+  // rechargement, un dessin descendu d'un autre terminal n'apparaîtrait qu'au
+  // prochain retour sur cet écran.
+  useEffect(() => {
+    if (!lastReport) return;
+    const changed = lastReport.pulled.length + lastReport.merged.length + lastReport.deletedLocally.length;
+    if (changed > 0) loadDrawings();
+  }, [lastReport, loadDrawings]);
 
   const handleExport = async () => {
     if (busy) return;

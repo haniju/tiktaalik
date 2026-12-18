@@ -5,6 +5,7 @@ import { SketchScreenLoader } from './components/SketchScreenLoader';
 import { ProfileScreen } from './components/ProfileScreen';
 import { AuthGate } from './components/AuthGate';
 import { AuthProvider } from './hooks/useAuth';
+import { SyncProvider } from './hooks/useSync';
 import { migrateFromLocalStorage, isMigrationDone } from './utils/db';
 import { requestPersistentStorage } from './utils/persistentStorage';
 
@@ -104,13 +105,15 @@ export default function App() {
   return (
     <AuthProvider>
       <AuthGate>
-        <HashRouter>
-          <Routes>
-            <Route path="/" element={<HomeScreen />} />
-            <Route path="/sketch/:id" element={<SketchScreenLoader />} />
-            <Route path="/profile" element={<ProfileScreen />} />
-          </Routes>
-        </HashRouter>
+        <SyncProvider>
+          <HashRouter>
+            <Routes>
+              <Route path="/" element={<HomeScreen />} />
+              <Route path="/sketch/:id" element={<SketchScreenLoader />} />
+              <Route path="/profile" element={<ProfileScreen />} />
+            </Routes>
+          </HashRouter>
+        </SyncProvider>
       </AuthGate>
     </AuthProvider>
   );
