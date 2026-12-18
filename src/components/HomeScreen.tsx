@@ -68,7 +68,10 @@ export function HomeScreen() {
   const { sync, lastReport } = useSync();
   const [drawings, setDrawings] = useState<Drawing[]>([]);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  // Le message et non un booléen : certaines causes sont actionnables — une
+  // base verrouillée par un autre onglet se règle en le fermant, encore
+  // faut-il le dire.
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [renameTarget, setRenameTarget] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
@@ -91,12 +94,12 @@ export function HomeScreen() {
   // par-dessus.
   const loadDrawings = useCallback(() => {
     setLoading(true);
-    setLoadError(false);
+    setLoadError(null);
     storage.getAll()
       .then(all => setDrawings(drawingOrder.applyOrder(all)))
       .catch(e => {
         console.error('[home] lecture de la bibliothèque impossible', e);
-        setLoadError(true);
+        setLoadError(e instanceof Error ? e.message : null);
       })
       .finally(() => setLoading(false));
     // storage et drawingOrder sont recréés à chaque rendu : les mettre en
@@ -332,8 +335,9 @@ export function HomeScreen() {
         <div style={styles.empty}>
           <p style={styles.emptyText}>Impossible de lire tes dessins</p>
           <p style={styles.emptySubText}>
-            Le stockage de l'appareil n'a pas répondu. Tes dessins ne sont pas
-            forcément perdus : ne crée rien par-dessus, réessaie d'abord.
+            {loadError ?? "Le stockage de l'appareil n'a pas répondu."}
+            {' '}Tes dessins ne sont pas forcément perdus : ne crée rien
+            par-dessus, réessaie d'abord.
           </p>
           <button style={styles.newBtnLarge} onClick={loadDrawings}>Réessayer</button>
         </div>

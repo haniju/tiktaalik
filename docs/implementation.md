@@ -766,3 +766,20 @@ identiques construites par des chemins de code différents auraient des empreint
   fiable sur mobile.
 - **Une panne de synchronisation ne remonte jamais à l'app.** Elle devient un état du témoin,
   jamais une exception : les dessins sont en local, l'utilisateur continue de travailler.
+
+### Montée de version d'IndexedDB — deux gestionnaires obligatoires
+
+`src/utils/db.ts` ouvre la base en **version 2** (store `sync` ajouté en phase 4). Dès qu'il
+existe plus d'une version du schéma, deux gestionnaires cessent d'être optionnels :
+
+- **`req.onblocked`** — `blocked` n'est pas `error`. Si une autre page tient encore la base en
+  version 1, la montée est mise en attente et **aucun des deux autres gestionnaires ne se
+  déclenche jamais**. Sans `onblocked`, la promesse ne se résout pas et l'écran reste sur
+  « Chargement » indéfiniment, sans la moindre erreur en console. C'est exactement ce qui est
+  arrivé au passage v1 → v2. On échoue franchement : l'appelant affiche un message et un
+  bouton « Réessayer », qui marchera dès l'autre page fermée.
+- **`db.onversionchange`** — symétrique du précédent, vu de l'autre côté. Sans lui, *cette*
+  connexion bloque indéfiniment l'onglet qui tente la montée. On ferme et on libère la place.
+
+Les deux sont nécessaires : le premier évite de rester coincé, le second évite de coincer les
+autres.

@@ -45,7 +45,32 @@ export function openDB(): Promise<IDBDatabase> {
       dbInstance = req.result;
       // Réinitialiser le singleton si la connexion se ferme
       dbInstance.onclose = () => { dbInstance = null; };
+
+      // ⚠️ Indispensable dès qu'il existe plus d'une version du schéma : une
+      // autre page qui demande une montée de version est BLOQUÉE tant que
+      // cette connexion reste ouverte. Sans ce gestionnaire, l'autre onglet —
+      // ou la PWA installée — attend indéfiniment. On libère donc la place.
+      dbInstance.onversionchange = () => {
+        dbInstance?.close();
+        dbInstance = null;
+      };
+
       resolve(dbInstance);
+    };
+
+    // ⚠️ `blocked` n'est PAS `error` : sans ce gestionnaire la promesse ne se
+    // résout jamais, et l'écran reste sur « Chargement » sans rien signaler.
+    // C'est arrivé au passage de la v1 à la v2 (ajout du store `sync`).
+    //
+    // On échoue franchement plutôt que d'attendre : l'appelant affiche une
+    // erreur et un bouton « Réessayer », qui fonctionnera dès que l'autre page
+    // aura relâché la base. Attendre en silence est la seule issue dont
+    // l'utilisateur ne peut pas sortir.
+    req.onblocked = () => {
+      reject(new Error(
+        'Base de données verrouillée par une autre fenêtre de Tiktaalik. ' +
+        'Fermez les autres onglets ou l\'application installée, puis réessayez.',
+      ));
     };
 
     req.onerror = () => reject(req.error);
