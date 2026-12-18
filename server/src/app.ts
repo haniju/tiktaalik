@@ -6,13 +6,16 @@ import fastifyCookie from '@fastify/cookie';
 import { config } from './config.js';
 import { healthRoutes } from './routes/health.js';
 import { authRoutes } from './routes/auth.js';
+import { drawingRoutes } from './routes/drawings.js';
 import { openDatabase, type Db } from './db.js';
 import { createSessionStore, type SessionStore } from './sessions.js';
+import { createDrawingStore, type DrawingStore } from './drawings.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
     db: Db;
     sessions: SessionStore;
+    drawings: DrawingStore;
   }
 }
 
@@ -30,6 +33,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   const db = openDatabase(config.databasePath);
   app.decorate('db', db);
   app.decorate('sessions', createSessionStore(db));
+  app.decorate('drawings', createDrawingStore(db));
   app.addHook('onClose', async () => { db.close(); });
 
   // Les sessions échues ne sont jamais lues (`get` les refuse), mais elles
@@ -50,6 +54,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   // qui capturerait sinon les chemins d'API et /auth/callback.
   await app.register(healthRoutes, { prefix: '/api' });
   await app.register(authRoutes);
+  await app.register(drawingRoutes);
 
   // Le front est servi par ce même process — origine unique, donc cookie de session
   // first-party en phase 2.

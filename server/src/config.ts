@@ -67,7 +67,7 @@ export const config = {
 
   // Défaut relatif à la racine du dépôt, qui vaut `/app` dans le conteneur :
   // accordé au volume monté sur `/app/data` par docker-compose.yml.
-  databasePath: path.resolve(envStr('DATABASE_PATH', path.join(repoRoot, 'data', 'tiktaalik.db'))),
+  databasePath: resolveDatabasePath(envStr('DATABASE_PATH', path.join(repoRoot, 'data', 'tiktaalik.db'))),
 
   sessionSecret: requireInProduction('SESSION_SECRET'),
 
@@ -101,6 +101,17 @@ export const config = {
     secretAccessKey: envStr('S3_SECRET_ACCESS_KEY', ''),
   },
 } as const;
+
+/**
+ * `:memory:` est un nom spécial de SQLite, pas un chemin.
+ *
+ * Le résoudre en produirait un fichier bien réel — `…/server/:memory:` — qui
+ * survivrait d'une exécution à l'autre. Le symptôme est déroutant : une base
+ * qu'on croit vierge arrive peuplée par les essais précédents.
+ */
+function resolveDatabasePath(value: string): string {
+  return value === ':memory:' ? value : path.resolve(value);
+}
 
 /**
  * Page « mon compte » d'Authentik, déduite de l'origine de l'issuer.

@@ -405,3 +405,34 @@ npm --prefix server test     # 19 tests, node:test + SQLite en mémoire
 
 Les tests exercent le vrai SQLite (`:memory:`), pas une imitation — y compris les cas
 limites d'expiration, l'idempotence des migrations et le cloisonnement par utilisateur.
+
+### Routes de synchronisation
+
+| Route | Effet |
+|---|---|
+| `GET /api/drawings` | Métadonnées des dessins vivants, plus `latestRev` (le curseur) et `storageAvailable` |
+| `GET /api/drawings?since=N` | Seulement ce qui a changé au-delà de `N`, **suppressions comprises** |
+| `GET /api/drawings/:id/payload` | Le contenu, octets bruts |
+| `PUT /api/drawings/:id` | Envoie contenu + métadonnées. `201` créé, `200` mis à jour, `409` conflit |
+| `DELETE /api/drawings/:id` | Suppression douce. Le contenu S3 **survit** |
+
+Trois invariants gouvernent ces routes :
+
+1. **Aucune route ne nomme un dessin sans nommer son propriétaire.** Le `sub` vient toujours
+   de la session, jamais du corps ni de l'URL. Un identifiant reçu d'un client ne désigne donc
+   qu'un dessin *dans son propre espace*.
+2. **Le serveur n'ouvre jamais un contenu.** Il le reçoit, le range, le rend.
+3. **Rien n'est téléversé avant que le conflit soit écarté.** Un pré-contrôle hors transaction
+   évite d'écrire dans Garage un contenu qu'on s'apprête à refuser ; il ne remplace pas le
+   contrôle atomique du magasin, et si la course est malgré tout perdue, le contenu qui vient
+   d'être écrit est repris.
+
+`409` rend l'état serveur courant dans `drawing` : le client en a besoin pour fusionner, et de
+sa `rev` pour s'y rattacher ensuite.
+
+Un contenu absent alors que la métadonnée existe rend **`502`, jamais `404`** : un `404` ferait
+conclure au client que le dessin n'existe plus, et il le supprimerait localement.
+
+Les routes n'appellent pas l'IdP : la session locale (fenêtre glissante de 30 jours) suffit à
+autoriser l'accès aux données, et `/api/me` — à l'ouverture puis toutes les 5 minutes — porte
+déjà le renouvellement des jetons.
