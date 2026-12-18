@@ -321,6 +321,61 @@ Référence : `docs/behavior.md` § « Durabilité & stabilité des données »,
 - **D7 quota (partiel)** — `estimateStorageAvailable()` ne garde que l'import d'images ; `dbPutDrawing` peut échouer sur quota sans message dédié.
 - **D3 dégradation annoncée (partiel)** — un refus de `persist()` part en `console.warn` seulement, l'utilisateur n'en sait rien.
 
+## Décisions d'architecture actées (ne pas rouvrir sans raison nouvelle)
+
+### Propriété des dessins — clé primaire composite `(user_sub, id)`
+
+**Décidé le 2026-12-18.** La table `drawings` a pour clé primaire le couple
+`(user_sub, id)`, et non `id` seul.
+
+`user_sub` est le claim **`sub` d'OIDC** : un identifiant opaque et stable attribué par
+Authentik. Ce n'est **pas** un nom d'utilisateur, ni une adresse e-mail — il ne change pas
+si le compte est renommé ou si l'adresse change, et il n'est jamais en doublon par
+construction. C'est précisément pourquoi c'est lui, et rien d'autre, qui porte la propriété
+d'un dessin.
+
+Deux raisons, dans cet ordre d'importance :
+
+1. **Le cloisonnement devient structurel.** Aucune requête ne peut atteindre une ligne sans
+   nommer son propriétaire. Avec une clé simple, un `WHERE user_sub = ?` oublié rendrait les
+   dessins d'autrui sans rien casser de visible : la fuite ne se manifesterait ni en test ni
+   dans les logs. Ici, l'oubli ne compile pas, ou ne trouve rien.
+2. **Les identifiants de dessins viennent du client.** Ils sont générés localement (uuid v4)
+   avant toute connaissance du serveur — y compris pour les dessins créés avant l'existence
+   des comptes. Deux comptes peuvent donc légitimement présenter le même identifiant de
+   dessin, et ce doit rester deux dessins distincts. C'est l'identifiant **du dessin** qui
+   peut être en doublon, jamais le `sub`.
+
+Couvert par cinq tests dédiés dans `server/src/drawings.test.ts` (lecture, écriture et
+suppression croisées entre deux comptes).
+
+### Suppression douce — répercuter une suppression d'un terminal à l'autre
+
+**Décidé le 2026-12-18.** Supprimer un dessin ne retire pas sa ligne : il reçoit un
+`deleted_at`, et sa révision avance.
+
+**Pourquoi** : une ligne effacée ne se raconte pas. Le scénario est celui-ci — tu supprimes
+un dessin sur le téléphone, puis tu ouvres la tablette, restée hors ligne entre-temps. Si la
+ligne avait disparu de la base, le serveur n'aurait **rien** à répondre sur ce dessin : la
+tablette le croirait toujours valide, le conserverait, et finirait par le repousser au
+serveur — ressuscitant un dessin volontairement supprimé. Avec la suppression douce, le
+serveur peut dire « ce dessin a été supprimé à la révision N », et la tablette l'applique.
+
+Conséquences, toutes exercées par les tests :
+
+- les suppressions sont **incluses** dans les changements rendus par `list(sub, { sinceRev })` ;
+- elles sont **exclues** de la liste ordinaire de la galerie ;
+- **resupprimer ne consomme pas de révision** — sinon un client qui réémet une suppression
+  ferait avancer le curseur de synchronisation de tous les autres terminaux sans rien leur
+  apprendre, les obligeant à un échange inutile ;
+- réécrire un dessin supprimé le **ressuscite** volontairement : c'est le point d'entrée d'un
+  éventuel « annuler la suppression », et la règle de conflit à venir pourra s'en saisir.
+
+Reste à décider : la **purge** des lignes supprimées. Rien ne les efface aujourd'hui. Elles
+sont légères (métadonnées seules), mais le payload S3 correspondant devra, lui, être libéré —
+et pas avant que tous les terminaux connus aient vu la suppression, sans quoi l'un d'eux
+redemanderait un contenu disparu.
+
 ## Cibles d'architecture (décisions en attente)
 
 ### Phase 2 — Jotai + atomWithReducer (ne pas implémenter avant décision explicite)

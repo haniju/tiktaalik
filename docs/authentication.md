@@ -155,6 +155,15 @@ dans le BFF et court-circuiterait ses flows, son MFA et ses politiques.
 L'écran Profil renvoie vers `accountUrl`, servi par `/api/me` : l'origine de
 l'issuer suivie de `/if/user/#/settings`, ou la valeur forcée par `ACCOUNT_URL`.
 
+## `sub` — l'identité qui porte la propriété des données
+
+Le claim `sub` de l'id_token est l'identifiant **opaque et stable** du compte chez Authentik.
+Il ne change pas quand le compte est renommé ni quand son adresse e-mail change, et il n'est
+jamais en doublon. C'est à ce titre, et non au nom ni à l'e-mail, qu'il sert de clé de
+propriété côté serveur — voir la décision « clé primaire composite » dans `docs/tracking.md`.
+
+Côté client, c'est aussi ce que `tk_last_user` retient pour l'appairage de l'appareil.
+
 ## Cookies
 
 | Cookie | Contenu | Durée | Attributs |

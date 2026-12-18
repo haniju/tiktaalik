@@ -322,22 +322,29 @@ d'authentification.
 galerie, synchronisation incrémentale, suppressions ; le contenu (tracés, images) ira sur S3
 et n'est désigné que par `payload_key`, qui reste `NULL` tant que rien n'a été téléversé.
 
-**Clé primaire composite `(user_sub, id)`, et non `id` seul.** Les identifiants sont générés
-par le client, donc deux comptes peuvent présenter le même ; mais surtout cette forme rend le
+**Clé primaire composite `(user_sub, id)`, et non `id` seul.** `user_sub` est le claim `sub`
+d'OIDC : identifiant opaque et stable, insensible à un changement de nom ou d'adresse e-mail,
+jamais en doublon. Ce qui peut l'être, c'est l'identifiant **du dessin**, généré par le client
+avant toute connaissance du serveur — deux comptes peuvent présenter le même, et ce doit
+rester deux dessins distincts. Mais la raison principale est ailleurs : cette forme rend le
 cloisonnement **structurel**. Aucune requête ne peut atteindre une ligne sans nommer son
 propriétaire, là où un `WHERE user_sub = ?` oublié sur une clé simple exposerait les dessins
-d'autrui sans rien casser de visible. Cinq tests exercent précisément ce cloisonnement.
+d'autrui sans rien casser de visible — une fuite invisible en test comme dans les logs. Cinq
+tests exercent précisément ce cloisonnement. Décision consignée dans `docs/tracking.md`.
 
 **`rev`, révision serveur par compte**, dérivée de `MAX(rev) + 1` dans la transaction
 d'écriture : une seule source de vérité, rien à réparer si une ligne est modifiée à la main.
 Elle donne l'ordre total que les horloges des clients ne peuvent pas fournir, et sert de
 curseur à la synchronisation (`list(sub, { sinceRev })`).
 
-**Suppression douce.** Une ligne effacée ne se raconte pas : sans `deleted_at`, un terminal
-hors ligne ne pourrait jamais apprendre qu'un dessin a disparu depuis un autre appareil. Les
-suppressions sont donc incluses dans les changements rendus par `sinceRev`. Resupprimer ne
-consomme pas de révision — sinon un client qui réémet une suppression ferait avancer le
-curseur de tous les autres sans rien leur apprendre.
+**Suppression douce.** Une ligne effacée ne se raconte pas. Supprime un dessin sur le
+téléphone, puis ouvre la tablette restée hors ligne : si la ligne avait disparu, le serveur
+n'aurait rien à répondre sur ce dessin, la tablette le croirait valide et finirait par le
+repousser — ressuscitant un dessin volontairement supprimé. Avec `deleted_at`, le serveur
+répond « supprimé à la révision N ». Les suppressions sont donc incluses dans les changements
+rendus par `sinceRev`, et exclues de la liste ordinaire. Resupprimer ne consomme pas de
+révision — sinon un client qui réémet une suppression ferait avancer le curseur de tous les
+autres sans rien leur apprendre. Décision consignée dans `docs/tracking.md`.
 
 > **Ce module est un magasin, pas une politique.** Il n'arbitre aucun conflit : la règle qui
 > décide quelle version gagne n'est pas tranchée (voir `docs/tracking.md`). `upsert` rend
