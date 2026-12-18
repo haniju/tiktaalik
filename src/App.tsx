@@ -3,6 +3,7 @@ import { HashRouter, Routes, Route } from 'react-router-dom';
 import { HomeScreen } from './components/HomeScreen';
 import { SketchScreenLoader } from './components/SketchScreenLoader';
 import { ProfileScreen } from './components/ProfileScreen';
+import { AuthGate } from './components/AuthGate';
 import { AuthProvider } from './hooks/useAuth';
 import { migrateFromLocalStorage, isMigrationDone } from './utils/db';
 import { requestPersistentStorage } from './utils/persistentStorage';
@@ -98,13 +99,15 @@ export default function App() {
 
   return (
     <AuthProvider>
-      <HashRouter>
-        <Routes>
-          <Route path="/" element={<HomeScreen />} />
-          <Route path="/sketch/:id" element={<SketchScreenLoader />} />
-          <Route path="/profile" element={<ProfileScreen />} />
-        </Routes>
-      </HashRouter>
+      <AuthGate>
+        <HashRouter>
+          <Routes>
+            <Route path="/" element={<HomeScreen />} />
+            <Route path="/sketch/:id" element={<SketchScreenLoader />} />
+            <Route path="/profile" element={<ProfileScreen />} />
+          </Routes>
+        </HashRouter>
+      </AuthGate>
     </AuthProvider>
   );
 }

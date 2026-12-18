@@ -14,9 +14,10 @@
 
 ### Compte utilisateur (nouveau)
 
-- **Se connecter** depuis le menu ☰ : l'authentification est déléguée à un fournisseur d'identité, l'application ne voit jamais le mot de passe
+- **Connexion requise à l'ouverture** : sans session, l'application présente un écran de connexion au lieu de l'accueil. L'authentification est déléguée à un fournisseur d'identité, l'application ne voit jamais le mot de passe
+- **Hors ligne, rien ne change** : quand aucun serveur ne répond, l'application s'ouvre normalement sur les dessins de l'appareil — ils y sont enregistrés, ils doivent y rester accessibles
 - **Mon compte** : écran affichant l'identité, avec déconnexion et accès à la page compte du fournisseur d'identité — c'est là que se changent mot de passe et double authentification
-- La connexion reste **facultative** : l'application s'utilise sans compte, et aucun item n'apparaît quand l'installation ne propose pas de compte
+- Après une session expirée, l'écran de connexion rappelle le compte concerné plutôt que de traiter l'utilisateur comme un inconnu
 - ⚠️ Se connecter ne met encore aucun dessin à l'abri : ils restent sur l'appareil. La sauvegarde en ligne viendra ensuite — d'ici là, « Sauvegarder mes dessins » reste le seul filet
 
 ### Backend (invisible pour l'utilisateur)

@@ -289,21 +289,16 @@ export function HomeScreen() {
                 {busy === 'import' ? 'Restauration en cours…' : 'Restaurer une sauvegarde'}
               </button>
               <button style={styles.dropdownItem} onClick={() => { setMenuOpen(false); setShowAbout(true); }}>À propos</button>
-              {/* Rien tant que l'état n'est pas connu, et rien si aucun serveur
-                  ne peut répondre : un bouton de connexion qui ne mène nulle
-                  part est pire que pas de bouton du tout. */}
-              {auth.available && (
+              {/* Pas d'item « Se connecter » ici : sans session, AuthGate
+                  interdit déjà l'accès à cet écran. Reste le cas `unavailable`
+                  — hors ligne ou installation sans backend — où l'on travaille
+                  en local et où proposer une connexion ne mènerait nulle part. */}
+              {auth.status === 'authenticated' && (
                 <>
                   <div style={styles.dropdownSep} />
-                  {auth.status === 'authenticated' ? (
-                    <button style={styles.dropdownItem} onClick={() => { setMenuOpen(false); navigate('/profile'); }}>
-                      Mon compte
-                    </button>
-                  ) : (
-                    <button style={styles.dropdownItem} onClick={() => { setMenuOpen(false); auth.login(); }}>
-                      Se connecter
-                    </button>
-                  )}
+                  <button style={styles.dropdownItem} onClick={() => { setMenuOpen(false); navigate('/profile'); }}>
+                    Mon compte
+                  </button>
                 </>
               )}
             </div>

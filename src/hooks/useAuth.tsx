@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { fetchMe, logout as apiLogout, startLogin, type AuthUser } from '../utils/authApi';
+import { forgetUser, getKnownUser, rememberUser, type KnownUser } from '../utils/localSession';
 
 /**
  * État d'authentification, partagé par toute l'application.
@@ -15,6 +16,13 @@ interface AuthContextValue {
   user: AuthUser | null;
   /** Vrai dès que la connexion est possible — qu'on le soit déjà ou non. */
   available: boolean;
+  /**
+   * Dernier compte vu sur cet appareil, s'il y en a un.
+   *
+   * Sert hors ligne, là où `/api/me` ne peut pas répondre : un appareil déjà
+   * appairé garde accès à ses dessins, un appareil inconnu non.
+   */
+  knownUser: KnownUser | null;
   login: () => void;
   logout: () => Promise<boolean>;
   refresh: () => Promise<void>;
@@ -25,15 +33,21 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('checking');
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [knownUser, setKnownUser] = useState<KnownUser | null>(() => getKnownUser());
 
   const refresh = useCallback(async () => {
     const result = await fetchMe();
     if (result.kind === 'user') {
       setUser(result.user);
       setStatus('authenticated');
+      rememberUser(result.user.sub, result.user.name || result.user.email);
+      setKnownUser(getKnownUser());
     } else {
       setUser(null);
       setStatus(result.kind === 'anonymous' ? 'anonymous' : 'unavailable');
+      // L'appairage n'est PAS effacé ici. Une session expirée ou un IdP
+      // momentanément muet ne doit pas priver l'appareil de son accès hors
+      // ligne : seule une déconnexion explicite rompt l'appairage.
     }
   }, []);
 
@@ -49,6 +63,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (ok) {
       setUser(null);
       setStatus('anonymous');
+      // Déconnexion explicite : l'appareil n'est plus appairé.
+      forgetUser();
+      setKnownUser(null);
     }
     return ok;
   }, []);
@@ -56,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value: AuthContextValue = {
     status,
     user,
+    knownUser,
     available: status !== 'unavailable' && status !== 'checking',
     login: startLogin,
     logout,

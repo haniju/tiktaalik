@@ -661,6 +661,32 @@ Le navigateur ne manipule **aucun jeton** : le BFF pose un cookie de session opa
 
 **La déconnexion ne se croit pas sur parole** : `logout()` rend `false` si le serveur n'a pas confirmé, et l'état connecté est conservé. Afficher « déconnecté » sur un appel échoué ferait partir l'utilisateur en croyant sa session fermée.
 
+### Verrou d'entrée (`AuthGate`)
+
+`src/components/AuthGate.tsx` enveloppe le `HashRouter` : sans session, aucune route n'est rendue.
+
+| État | Décision | Pourquoi |
+|---|---|---|
+| `authenticated` | passe | — |
+| `anonymous` | verrou | le serveur a répondu : la connexion est possible, donc exigible |
+| `unavailable` | **passe** | hors ligne, ou installation servie sans backend |
+| `checking` | écran d'attente | ne jamais trancher avant de savoir |
+
+**`unavailable` laisse passer, y compris sur un appareil jamais appairé.** Le front ne peut pas distinguer « hors ligne une minute » de « cette installation n'a pas de backend » — et le domaine de production principal est précisément servi en statique, sans BFF. Verrouiller sur cette ambiguïté le rendrait inutilisable.
+
+> ⚠️ **Un garde côté client n'est pas un contrôle d'accès.** Il tombe dès qu'on coupe le réseau, et les données sont déjà sur l'appareil. La protection réelle est le cloisonnement par `sub` côté serveur (phase 3). Ne pas investir ici une confiance que ce composant ne peut pas porter.
+
+### Appairage local (`localSession.ts`)
+
+`localStorage['tk_last_user']` retient le dernier `sub` vu sur l'appareil, avec un libellé d'affichage. **Ce n'est pas une session** : aucune autorité, aucun accès — le cookie `HttpOnly` du BFF reste le seul à en avoir. Il répond à ce que le réseau ne peut pas dire hors ligne : *cet appareil a-t-il déjà été appairé ?*
+
+Deux usages, l'un présent et l'autre à venir :
+
+- **Aujourd'hui** : différencier « Connexion requise » de « Session expirée », et nommer le compte attendu.
+- **Phase 4** : marquer la réplique locale au nom de son propriétaire. Sans ce marquage, deux comptes sur un même terminal mélangeraient leurs bibliothèques, et une déconnexion laisserait celle du précédent lisible sur l'appareil.
+
+**L'appairage n'est rompu que par une déconnexion explicite** — jamais par une session expirée ni par un IdP momentanément muet. Autrement, une indisponibilité passagère priverait l'appareil de son accès hors ligne pour une raison sans rapport.
+
 **L'état n'est relu qu'au montage.** Le retour de l'IdP est une navigation pleine page, qui remonte l'application : inutile de surveiller la visibilité ou de sonder périodiquement.
 
 ### ⚠️ Service worker et fallback de navigation

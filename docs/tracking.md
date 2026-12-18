@@ -58,6 +58,31 @@ n'était atteignable qu'en tapant une URL à la main — invérifiable sur tél�
 intestable là où l'application s'utilise. Se connecter ne met encore aucun dessin à l'abri :
 l'identité est établie, la synchronisation reste à faire.
 
+**Connexion rendue obligatoire à l'ouverture (2026-12-18)** — `AuthGate` : sans session,
+aucune route n'est rendue. Exception assumée : quand aucun serveur ne répond (`unavailable`),
+l'application s'ouvre en local. Le front ne peut pas distinguer « hors ligne » de
+« installation sans backend », et le domaine de production principal est servi en statique
+par Pulseheberg — un verrou strict le rendrait inutilisable.
+
+⚠️ **Ce verrou ne protège aucune donnée** : il tombe en coupant le réseau, et les dessins
+sont déjà sur l'appareil. La protection réelle reste le cloisonnement par `sub` côté serveur
+(phase 3). Ne pas le confondre avec un contrôle d'accès.
+
+### Ce que l'objectif « sauvegarde serveur + partage entre terminaux » impose encore
+
+Trois chantiers que l'identité rend obligatoires et qui n'existent pas (à décider en phase 3/4) :
+
+1. **Propriété de la réplique locale.** L'IndexedDB n'appartient aujourd'hui à personne.
+   Elle devra porter le `sub` de son propriétaire : sans cela, deux comptes sur un même
+   terminal mélangent leurs bibliothèques et une déconnexion laisse celle du précédent
+   lisible. La brique est posée : `src/utils/localSession.ts`.
+2. **Adoption des dessins existants.** Ceux créés avant tout compte n'ont pas de
+   propriétaire. Il faut les attribuer au premier compte qui se connecte (« upload one-shot
+   de l'existant », phase 4) — à faire **avant** tout durcissement supplémentaire du verrou,
+   sous peine de les rendre inaccessibles.
+3. **Règle de conflit.** Deux terminaux modifiant le même dessin hors ligne : qui gagne ?
+   Ça ne s'improvise pas après coup.
+
 **Pas de changement de mot de passe dans l'application, et ce n'est pas un reste à faire** :
 en OIDC l'application ne voit jamais le mot de passe. L'écran Profil renvoie vers la page
 compte d'Authentik. L'implémenter demanderait un jeton d'administration dans le BFF et

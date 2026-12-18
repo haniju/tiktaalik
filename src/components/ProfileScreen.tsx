@@ -13,7 +13,7 @@ import { useAuth } from '../hooks/useAuth';
  */
 export function ProfileScreen() {
   const navigate = useNavigate();
-  const { status, user, login, logout } = useAuth();
+  const { status, user, logout } = useAuth();
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,18 +55,8 @@ export function ProfileScreen() {
           </div>
         )}
 
-        {status === 'anonymous' && (
-          <div style={styles.card}>
-            <p style={styles.cardTitle}>Pas connecté</p>
-            <p style={styles.cardText}>
-              Tiktaalik s'utilise sans compte : tes dessins vivent sur cet
-              appareil. Te connecter prépare la sauvegarde en ligne, qui n'est
-              pas encore en service — pour l'instant, le seul filet reste
-              « Sauvegarder mes dessins » depuis l'accueil.
-            </p>
-            <button style={styles.primaryBtn} onClick={login}>Se connecter</button>
-          </div>
-        )}
+        {/* Pas de cas `anonymous` : sans session, AuthGate n'affiche aucune
+            route. Il n'y a donc rien à rendre ici pour cet état. */}
 
         {status === 'authenticated' && user && (
           <>
@@ -127,7 +117,6 @@ const styles: Record<string, React.CSSProperties> = {
   identifier: { fontSize: 11, color: '#aaa', margin: 0, wordBreak: 'break-all', fontFamily: 'monospace' },
   muted: { fontSize: 13, color: '#888', margin: 0 },
   error: { fontSize: 13, color: '#e63946', lineHeight: 1.45, margin: 0 },
-  primaryBtn: { background: '#118ab2', border: 'none', borderRadius: 10, padding: '10px 20px', color: '#fff', fontWeight: 700, fontSize: 15, cursor: 'pointer', marginTop: 4 },
   linkBtn: { background: '#118ab2', borderRadius: 10, padding: '10px 20px', color: '#fff', fontWeight: 700, fontSize: 15, textDecoration: 'none', marginTop: 4, display: 'inline-block' },
   dangerBtn: { background: '#e63946', border: 'none', borderRadius: 10, padding: '10px 20px', color: '#fff', fontWeight: 700, fontSize: 15, cursor: 'pointer', marginTop: 4 },
 };
