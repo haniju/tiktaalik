@@ -418,9 +418,27 @@ reste à un clic. Le cas est rare par construction — dessiner crée toujours u
 donc ne collisionne jamais ; seuls un déplacement, un redimensionnement, une édition de texte
 ou un effacement **portant sur une couche préexistante** peuvent se télescoper.
 
-Reste à décider : l'ordre de pile (`z-index`) du résultat quand les deux côtés ont ajouté des
-couches. Il faut une règle déterministe, sans quoi deux terminaux fusionnant le même couple
-obtiendraient des piles différentes et repartiraient en conflit.
+**Ordre de pile du résultat** (décidé le 2026-12-18) : les couches de l'ancêtre d'abord, dans
+l'ordre de l'ancêtre — l'ordre de pile *est* le z-index, le préserver c'est préserver le
+dessin tel qu'il était. Puis les nouvelles couches du serveur, puis les nouvelles couches
+locales, chacune dans l'ordre de son côté.
+
+Le choix exact importe moins que son **déterminisme**, et celui-ci converge : l'appareil qui
+publie cette fusion la verra reprise telle quelle par l'autre, dont les ajouts y figurent
+déjà — la seconde fusion ne trouve plus rien de neuf et ne réordonne donc rien. Une règle
+dépendant de l'horloge ou du hasard ferait diverger les deux piles, et chaque synchronisation
+relancerait un conflit contre elle-même. Couvert par le test « refusionner le résultat publié
+ne produit rien de neuf » (`src/utils/mergeDrawings.test.ts`).
+
+Deux corollaires non évidents, exercés par les tests :
+
+- **Une couche effacée d'un seul côté reste effacée.** Effacer est une intention explicite ;
+  la ressusciter parce que l'autre terminal l'a simplement conservée sans y toucher annulerait
+  une décision de l'utilisateur.
+- **La même modification des deux côtés n'est pas un désaccord.** Le cas survient à chaque
+  reprise d'une fusion déjà publiée par l'autre terminal. Sans cette exemption, la
+  synchronisation ne convergerait jamais : chaque appareil redemanderait un arbitrage sur le
+  travail de l'autre.
 
 ## Cibles d'architecture (décisions en attente)
 
