@@ -6,6 +6,7 @@ import { useDrawingStorage } from '../hooks/useDrawingStorage';
 import { useDrawingOrder } from '../hooks/useDrawingOrder';
 import { useDragToReorder } from '../hooks/useDragToReorder';
 import { useAuth } from '../hooks/useAuth';
+import { SyncIndicator } from './SyncIndicator';
 import { AboutModal } from './AboutModal';
 import { getInstallPrompt, clearInstallPrompt, subscribeInstallPrompt } from '../utils/pwaInstall';
 import { buildBackup, downloadBackup, importFromFile } from '../utils/libraryBackup';
@@ -470,7 +471,10 @@ export function HomeScreen() {
         </div>
       )}
 
-      <div style={styles.versionBadge} onClick={() => setShowAbout(true)}>v{APP_VERSION}{IS_BETA ? ' BETA' : ''} — MAJ {BUILD_TIME}</div>
+      <div style={styles.versionBadge} onClick={() => setShowAbout(true)}>
+        v{APP_VERSION}{IS_BETA ? ' BETA' : ''} — MAJ {BUILD_TIME}
+        <SyncIndicator />
+      </div>
 
       {showAbout && <AboutModal onClose={() => setShowAbout(false)} />}
 
@@ -613,5 +617,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   dropdownSep: { height: 1, background: '#eee', margin: '4px 0' },
 
-  versionBadge: { textAlign: 'center', padding: '12px 0', fontSize: 11, color: '#bbb', flexShrink: 0, cursor: 'pointer' },
+  // `position: relative` : le témoin de synchronisation s'y ancre à droite,
+  // sans décaler le texte de version, qui reste centré.
+  versionBadge: { textAlign: 'center', padding: '12px 0', fontSize: 11, color: '#bbb', flexShrink: 0, cursor: 'pointer', position: 'relative' },
 };

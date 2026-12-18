@@ -220,6 +220,9 @@ démarrage, avec une erreur qui ne désigne pas sa cause.
 
 ## Authentification OIDC
 
+> Vue d'ensemble côté application — parcours complet, états, règle d'accès hors ligne :
+> **`docs/authentication.md`**.
+
 `src/oidc.ts` (dialogue avec l'IdP) et `src/routes/auth.ts` (routes HTTP). Pattern BFF avec
 `openid-client` v6.
 

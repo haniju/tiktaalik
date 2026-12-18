@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { fetchMe, logout as apiLogout, startLogin, type AuthUser } from '../utils/authApi';
 import { forgetUser, getKnownUser, rememberUser, type KnownUser } from '../utils/localSession';
 
@@ -16,6 +16,8 @@ interface AuthContextValue {
   user: AuthUser | null;
   /** Vrai dès que la connexion est possible — qu'on le soit déjà ou non. */
   available: boolean;
+  /** Une vérification est en cours alors que l'application est déjà affichée. */
+  revalidating: boolean;
   /**
    * Dernier compte vu sur cet appareil, s'il y en a un.
    *
@@ -30,10 +32,22 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+/**
+ * Intervalle minimal entre deux revalidations déclenchées par un retour au
+ * premier plan — 5 minutes.
+ *
+ * Assez court pour que l'horodatage d'appairage glisse à l'usage normal, assez
+ * long pour qu'une succession de bascules d'application ne se traduise pas en
+ * rafale de requêtes.
+ */
+const REVALIDATE_INTERVAL_MS = 5 * 60 * 1000;
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('checking');
   const [user, setUser] = useState<AuthUser | null>(null);
   const [knownUser, setKnownUser] = useState<KnownUser | null>(() => getKnownUser());
+  const [revalidating, setRevalidating] = useState(false);
+  const lastCheckRef = useRef<number>(Date.now());
 
   const refresh = useCallback(async () => {
     const result = await fetchMe();
@@ -51,9 +65,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Au démarrage uniquement : le retour d'Authentik est une navigation pleine
-  // page, qui remonte l'application et rejoue donc cet effet.
   useEffect(() => { refresh(); }, [refresh]);
+
+  /**
+   * Revalidation au retour au premier plan et au retour du réseau.
+   *
+   * Sur mobile, une PWA installée n'est quasiment jamais rechargée : elle est
+   * mise en arrière-plan puis reprise. Sans cet effet, « à chaque ouverture »
+   * ne voudrait rien dire là où l'application s'utilise vraiment — la session
+   * ne serait revalidée qu'au prochain redémarrage complet, et l'horodatage
+   * d'appairage ne glisserait jamais.
+   */
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState !== 'visible') return;
+      // Garde anti-rafale : les bascules d'application sont fréquentes, et
+      // interroger le serveur à chacune n'apprendrait rien de neuf.
+      if (Date.now() - lastCheckRef.current < REVALIDATE_INTERVAL_MS) return;
+      lastCheckRef.current = Date.now();
+      setRevalidating(true);
+      refresh().finally(() => setRevalidating(false));
+    };
+
+    document.addEventListener('visibilitychange', check);
+    // Retour du réseau : la vérification précédente a pu échouer faute de
+    // connexion, celle-ci donnera enfin une réponse. Pas de garde temporelle
+    // ici — l'événement est rare et c'est précisément le bon moment.
+    const onOnline = () => {
+      lastCheckRef.current = Date.now();
+      setRevalidating(true);
+      refresh().finally(() => setRevalidating(false));
+    };
+    window.addEventListener('online', onOnline);
+
+    return () => {
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [refresh]);
 
   const logout = useCallback(async () => {
     const ok = await apiLogout();
@@ -74,6 +123,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     status,
     user,
     knownUser,
+    revalidating,
     available: status !== 'unavailable' && status !== 'checking',
     login: startLogin,
     logout,

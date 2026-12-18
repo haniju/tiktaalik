@@ -650,6 +650,8 @@ Rayon des points : `2.5 / stageScale` (constant à l'écran).
 
 ## Authentification côté front
 
+> Vue d'ensemble — parcours complet, états, règle hors ligne, pièges : **`docs/authentication.md`**. Cette section n'en couvre que les détails d'implémentation front.
+
 Fichiers : `src/utils/authApi.ts` (accès réseau), `src/hooks/useAuth.tsx` (contexte), `src/components/ProfileScreen.tsx` (écran `#/profile`), point d'entrée dans le menu de `HomeScreen.tsx`.
 
 Le navigateur ne manipule **aucun jeton** : le BFF pose un cookie de session opaque et `HttpOnly`. Il n'y a donc rien à stocker, rien à rafraîchir, rien à invalider côté client — `fetch(..., { credentials: 'same-origin' })` suffit.

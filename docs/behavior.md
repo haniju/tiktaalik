@@ -75,6 +75,10 @@ Un compte rendu s'affiche à la fin : nombre de dessins restaurés, dessins igno
 
 Un badge en bas affiche la version de l'app et l'horodatage du dernier build. Il est cliquable et ouvre le panneau À propos.
 
+À droite de ce badge, un **témoin d'état** apparaît quand il y a quelque chose à signaler, et reste absent sinon — l'absence de signe veut dire que tout va bien :
+- un picto qui tourne pendant une vérification de session ;
+- un nuage barré, ambré, quand le serveur est injoignable : le travail continue, enregistré sur l'appareil.
+
 ### Menu & À propos
 
 Un bouton hamburger dans la barre supérieure ouvre un menu déroulant. Il contient :
@@ -87,6 +91,8 @@ Un bouton hamburger dans la barre supérieure ouvre un menu déroulant. Il conti
 Le même panneau est accessible depuis le menu déroulant de la barre supérieure de l'écran de dessin.
 
 ### Compte & connexion
+
+> Fonctionnement technique complet : `docs/authentication.md`.
 
 **La connexion est requise pour accéder à l'application** dès lors qu'un serveur peut répondre. Sans session, l'utilisateur ne voit ni l'accueil ni ses dessins, mais un écran « Connexion requise » portant un bouton **« Se connecter »** qui l'emmène chez le fournisseur d'identité, et un lien « Réessayer ».
 

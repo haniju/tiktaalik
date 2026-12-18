@@ -19,6 +19,8 @@
 - Un appareil jamais connecté affiche « Serveur injoignable » hors ligne, mais permet quand même de **sauvegarder ses dessins dans un fichier** : aucun dessin ne doit rester piégé derrière un écran de connexion
 - **Mon compte** : écran affichant l'identité, avec déconnexion et accès à la page compte du fournisseur d'identité — c'est là que se changent mot de passe et double authentification
 - Après une session expirée, l'écran de connexion rappelle le compte concerné plutôt que de traiter l'utilisateur comme un inconnu
+- **Témoin d'état** à droite de la barre de version : picto qui tourne pendant une vérification, nuage barré hors ligne. Rien à signaler, rien à l'écran
+- La session est revérifiée **au retour dans l'application**, pas seulement au rechargement complet — sur mobile, une PWA n'est presque jamais rechargée
 - ⚠️ Se connecter ne met encore aucun dessin à l'abri : ils restent sur l'appareil. La sauvegarde en ligne viendra ensuite — d'ici là, « Sauvegarder mes dessins » reste le seul filet
 
 ### Backend (invisible pour l'utilisateur)
