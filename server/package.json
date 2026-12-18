@@ -16,6 +16,7 @@
   "dependencies": {
     "@fastify/cookie": "^11.1.2",
     "@fastify/static": "^10.1.2",
+    "aws4fetch": "^1.0.20",
     "better-sqlite3": "^13.0.2",
     "dotenv": "^16.4.0",
     "fastify": "^5.0.0",

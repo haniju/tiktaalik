@@ -17,8 +17,37 @@ propre ; base SQLite et magasin de sessions ; flow OIDC Authorization Code + PKC
 **Parcours de connexion vérifié contre le vrai Authentik le 2026-12-17** (beta en
 production) : redirection, échange du code, création de session, `/api/me` authentifié.
 
-**À venir** — S3 sur Garage et métadonnées des dessins (phase 3), puis la synchronisation
-elle-même.
+**En cours (phase 3)** — métadonnées des dessins (`drawings.ts`, cloisonnées par compte, avec
+détection de conflit par révision) et stockage des contenus sur Garage (`storage.ts`).
+**À venir** — les routes HTTP qui les relient, puis la synchronisation côté front.
+
+### Stockage des contenus (S3 / Garage)
+
+Le contenu d'un dessin est un **sac d'octets opaque** pour le serveur : jamais ouvert, jamais
+parsé, jamais fusionné. C'est le corollaire de la décision « fusion côté client »
+(`docs/tracking.md`) — une évolution du format de `DrawLayer` n'impose aucun déploiement
+serveur coordonné.
+
+Les contenus **transitent par le BFF** plutôt que d'aller directement du navigateur à Garage.
+Ce n'est pas un choix de confort : Garage n'est joignable que depuis le réseau Docker
+`services`, sans TLS et sans exposition publique, donc une URL pré-signée remise au navigateur
+pointerait sur une adresse qu'il ne peut pas atteindre. Le pré-signage redeviendra possible si
+Garage est un jour exposé — il faudra alors du TLS.
+
+La clé d'un objet est **toujours calculée par le serveur**, jamais reçue du client, et
+préfixée par le `sub` du propriétaire (`payloadKey`). Une clé reçue doit passer par `ownsKey` :
+sans ce contrôle, un `payloadKey` forgé lirait le dessin du voisin, et la clé primaire
+composite n'y pourrait rien — elle intervient trop tard. Les segments sont échappés, un `sub`
+ou un identifiant de dessin étant opaques et pouvant contenir `/` ou `..`.
+
+Vérifier la configuration contre le vrai Garage, depuis l'hôte :
+
+```bash
+docker compose exec tiktaalik node dist/smoke-s3.js
+```
+
+Aller-retour PUT / HEAD / GET / DELETE, avec un diagnostic nommant la cause des échecs
+courants. N'affiche jamais le secret.
 
 > ⚠️ **Se connecter ne change encore rien aux dessins** : ils restent dans l'IndexedDB de
 > l'appareil. La connexion ne fait pour l'instant qu'établir une identité, en préparation de

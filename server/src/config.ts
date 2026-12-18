@@ -86,6 +86,20 @@ export const config = {
     // court-circuiterait ses flows, son MFA et ses politiques.
     accountUrl: envStr('ACCOUNT_URL', defaultAccountUrl(envStr('OIDC_ISSUER', ''))),
   },
+
+  s3: {
+    // Adresse interne au réseau Docker `services` en production
+    // (`http://garage-garage-1:3900`) : le trafic ne quitte pas l'hôte, d'où
+    // l'absence de TLS. Variable plutôt que constante parce que Garage pourra
+    // être exposé publiquement — et devra alors passer en https.
+    endpoint: envStr('S3_ENDPOINT', ''),
+    // Garage n'a pas de notion de région, mais SigV4 en exige une dans la portée
+    // de signature. Elle doit seulement être identique des deux côtés.
+    region: envStr('S3_REGION', 'garage'),
+    bucket: envStr('S3_BUCKET', ''),
+    accessKeyId: envStr('S3_ACCESS_KEY_ID', ''),
+    secretAccessKey: envStr('S3_SECRET_ACCESS_KEY', ''),
+  },
 } as const;
 
 /**
@@ -119,6 +133,21 @@ export const isAuthConfigured: boolean =
   config.oidc.clientId !== '' &&
   config.oidc.clientSecret !== '' &&
   config.oidc.redirectUri !== '';
+
+/**
+ * Le stockage des contenus ne s'active que si les quatre valeurs sont présentes.
+ *
+ * Même raison que pour OIDC : une configuration à moitié renseignée échouerait
+ * au moment de l'envoi d'un dessin, après que l'utilisateur a dessiné. Mieux
+ * vaut que le service annonce d'emblée que la sauvegarde distante est hors
+ * service — le dessin reste de toute façon en local, la synchronisation est
+ * opportuniste.
+ */
+export const isStorageConfigured: boolean =
+  config.s3.endpoint !== '' &&
+  config.s3.bucket !== '' &&
+  config.s3.accessKeyId !== '' &&
+  config.s3.secretAccessKey !== '';
 
 /**
  * Obligatoire en production, vide ailleurs.
