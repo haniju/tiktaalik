@@ -85,7 +85,32 @@ Trois chantiers que l'identité rend obligatoires et qui n'existent pas (à déc
    sous peine de les rendre inaccessibles.
 3. **Règle de conflit.** Deux terminaux modifiant le même dessin hors ligne : qui gagne ?
    Ça ne s'improvise pas après coup.
-4. **Expiration de l'appairage et travail non synchronisé.** Quand l'appairage de 30 jours
+4. **Cadence d'upload — décidée le 2026-12-18.** Événementielle, jamais périodique :
+   - debounce de **10-15 s** après la dernière modification, avec un **palier minimal de
+     60 s** entre deux envois réseau ;
+   - **flush immédiat** au retour à la galerie, au passage en arrière-plan (`hidden`) et au
+     retour du réseau (`online`) ;
+   - minuterie **uniquement en rattrapage d'échec**, en backoff (5 s, 15 s, 1 min, 5 min,
+     plafonné) ;
+   - **images poussées séparément et une seule fois**, adressées par empreinte : leur
+     contenu est immuable, et les renvoyer à chaque retouche rendrait la synchro
+     inutilisable en 4G.
+
+   *Pourquoi pas une minuterie fixe* : sur Android le système tue une PWA en arrière-plan
+   sans préavis — un timer ne s'exécutera pas, là où `hidden` est le dernier instant fiable.
+   L'autosave locale s'y accroche déjà (`useAutosave.ts`), il ne doit pas exister deux
+   modèles concurrents. *Coût batterie* (ordres de grandeur, 1 h de dessin actif) : en 4G,
+   ~0,9 %/h sans palier, ~0,2 %/h avec, contre ~0,1 %/h pour une minuterie de 15 min — à
+   rapporter aux 10-16 %/h de l'application elle-même, écran et Konva compris. En Wi-Fi,
+   non-sujet. Le coût dominant est le réveil de la radio, pas le volume transmis.
+
+   ⚠️ L'envoi au moment du `hidden` doit passer par `navigator.sendBeacon()` ou
+   `fetch(keepalive: true)` — une requête ordinaire est tuée avec la page. Plafond ~64 Ko :
+   métadonnées et tracés oui, images non. **La garantie réelle reste l'outbox persistée en
+   IndexedDB**, rejouée au lancement suivant : c'est elle qui couvre le kill brutal, où
+   aucun événement n'est émis.
+
+5. **Expiration de l'appairage et travail non synchronisé.** Quand l'appairage de 30 jours
    tombe, la réplique locale peut contenir des dessins jamais poussés au serveur. Ils ne
    doivent **jamais** être effacés à ce moment — la purge ne peut avoir lieu qu'après une
    synchronisation confirmée. Le garde-fou provisoire est le bouton de sauvegarde sur
@@ -100,7 +125,7 @@ court-circuiterait flows, MFA et politiques de l'IdP.
 
 **En attente** : Secret Access Key S3 (bloquant phase 3) ; rotation du client secret Authentik après mise en place.
 
-### Ce qui n'a jamais été testé (au 2026-12-17)
+### Ce qui n'a jamais été testé (au 2026-12-18)
 
 À traiter en priorité dans la prochaine session — ce sont des angles morts, pas des
 fonctionnalités manquantes :
@@ -113,6 +138,12 @@ fonctionnalités manquantes :
    est la PWA : la redirection vers Authentik sort du contexte « app » sur certains
    navigateurs mobiles, et le service worker intercepte les navigations — d'où le
    `navigateFallbackDenylist`, lui non plus pas encore vérifié sur appareil.
+
+   **Le verrou hors ligne n'a jamais été éprouvé non plus** : se connecter une fois avec du
+   réseau, puis passer en mode avion et rouvrir — les dessins doivent revenir. Et sur un
+   appareil jamais connecté, l'écran « Serveur injoignable » doit permettre la sauvegarde
+   de secours. La revalidation au retour au premier plan (`visibilitychange`) n'a été
+   vérifiée qu'au typecheck.
 3. **La restauration réelle d'une sauvegarde sur appareil.** Le scénario qui justifie la
    fonctionnalité — sauvegarder, désinstaller la PWA, réinstaller, restaurer — n'a pas été
    joué. Seule la logique pure est couverte (17 tests).

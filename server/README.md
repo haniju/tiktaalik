@@ -21,8 +21,12 @@ production) : redirection, échange du code, création de session, `/api/me` aut
 elle-même.
 
 > ⚠️ **Se connecter ne change encore rien aux dessins** : ils restent dans l'IndexedDB de
-> l'appareil. L'application s'utilise sans compte, délibérément. La connexion ne fait pour
-> l'instant qu'établir une identité, en préparation de la synchronisation.
+> l'appareil. La connexion ne fait pour l'instant qu'établir une identité, en préparation de
+> la synchronisation.
+>
+> ⚠️ **La connexion est requise pour accéder à l'application** dès que ce serveur répond.
+> Sans session, le front n'affiche aucune route. Règle complète, exceptions hors ligne et
+> drapeau de build : `docs/authentication.md`.
 
 ## Développement
 
@@ -48,8 +52,10 @@ npm run build && npm run server:build && npm run server:start   # tout sur :3000
 
 ## Configuration
 
-Copier `.env.example` vers `.env` et renseigner. Toutes les variables de la phase 1 ont
-un défaut utilisable, `.env` est donc facultatif pour l'instant.
+Copier `.env.example` vers `.env` et renseigner. Les variables de la phase 1 ont toutes un
+défaut utilisable, mais **`.env` n'est plus facultatif dès lors qu'on veut l'authentification** :
+sans les quatre variables OIDC, les routes `/auth/*` répondent `503` et l'application se
+comporte comme une installation sans comptes.
 
 `.env` est gitignoré à la racine (le motif `.env` s'applique à tous les niveaux).
 Aucun secret ne doit porter le préfixe `VITE_` : tout `VITE_*` est inliné dans le bundle

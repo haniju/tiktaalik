@@ -18,7 +18,9 @@ To run a single test file: `npx vitest run src/utils/textboxUtils.test.ts`
 
 ## Project Overview
 
-**Tiktaalik** is a mobile-first web-based sketchpad app (React + TypeScript + Konva) with two screens: **HomeScreen** (gallery of drawings) and **SketchScreen** (canvas drawing interface). Heavy data (drawings, images) lives in **IndexedDB** (`src/utils/db.ts`); lightweight settings remain in `localStorage`. All storage functions are **async**. Tests: Vitest (unit) + Playwright (e2e). Setup: `src/test/setup.ts`.
+**Tiktaalik** is a mobile-first web-based sketchpad app (React + TypeScript + Konva) with three screens: **HomeScreen** (gallery of drawings), **SketchScreen** (canvas drawing interface) and **ProfileScreen** (`#/profile`, account). Heavy data (drawings, images) lives in **IndexedDB** (`src/utils/db.ts`); lightweight settings remain in `localStorage`. All storage functions are **async**. Tests: Vitest (unit) + Playwright (e2e). Setup: `src/test/setup.ts`.
+
+A Node BFF (`server/`, separate `package.json`) serves the built front **and** the API on a single origin, and handles OIDC against Authentik. Sign-in is **required** to reach the app whenever a server answers — see `docs/authentication.md` before touching anything auth-related.
 
 ## Documentation
 
@@ -63,3 +65,8 @@ After implementing a feature or fix:
 - Do not introduce new `any` types
 - Do not break the TextBoxSelectionState state machine by adding separate boolean flags
 - Do not put `canvasBackground` back into `useToolState` — it is per-Drawing state
+- Do not remove `workbox.navigateFallbackDenylist` for `/auth/` and `/api/` in `vite.config.ts` — the service worker would serve cached `index.html` to the sign-in navigation, breaking login **in the installed PWA only**
+- Do not prefix any secret with `VITE_` — every `VITE_*` is inlined into the client bundle
+- Do not add password/MFA management to the app — OIDC means the app never sees the password; `ProfileScreen` links to the IdP's account page instead
+- Do not treat the client-side auth gate as access control — it falls the moment the network is cut; real protection is per-`sub` isolation server-side
+- Do not make a server round-trip a prerequisite for saving a drawing — local IndexedDB persistence must stay autonomous and blocking, sync opportunistic

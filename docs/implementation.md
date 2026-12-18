@@ -39,7 +39,7 @@ Navigation gérée par `react-router-dom` v6 avec `HashRouter` :
 
 ## Backend (BFF Node)
 
-> Phases 1 et 2 livrées (squelette, SQLite, sessions, flow OIDC), front branché ; S3 à venir. Parcours de connexion vérifié contre le vrai Authentik le 2026-12-17. L'application reste utilisable sans compte. Voir `server/README.md` pour le détail — cookies, refresh paresseux, pièges SQLite.
+> Phases 1 et 2 livrées (squelette, SQLite, sessions, flow OIDC), front branché ; S3 à venir. Parcours de connexion vérifié contre le vrai Authentik le 2026-12-17. **La connexion est requise pour accéder à l'application** dès qu'un serveur répond — voir `docs/authentication.md` pour la règle complète et ses exceptions. Voir `server/README.md` pour le détail — cookies, refresh paresseux, pièges SQLite.
 
 Un process Fastify (`server/`, package.json séparé) sert **à la fois** le `dist/` du front et l'API, sur une origine unique.
 
