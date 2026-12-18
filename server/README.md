@@ -43,8 +43,11 @@ ou un identifiant de dessin étant opaques et pouvant contenir `/` ou `..`.
 Vérifier la configuration contre le vrai Garage, depuis l'hôte :
 
 ```bash
-docker compose exec tiktaalik node dist/smoke-s3.js
+docker compose exec tiktaalik node server/dist/smoke-s3.js
 ```
+
+⚠️ `server/dist` et non `dist` : dans l'image, `/app/dist` est le **front** compilé, le BFF
+est sous `/app/server/dist` (voir `Dockerfile`, étape `runtime`).
 
 Aller-retour PUT / HEAD / GET / DELETE, avec un diagnostic nommant la cause des échecs
 courants. N'affiche jamais le secret.
