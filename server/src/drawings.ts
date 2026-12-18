@@ -3,12 +3,13 @@ import type { Db } from './db.js';
 /**
  * Métadonnées des dessins, cloisonnées par compte.
  *
- * **Ce module est un magasin, pas une politique.** Il n'arbitre aucun conflit :
- * la règle qui décide, entre deux versions d'un même dessin, laquelle gagne
- * n'est pas tranchée (voir `docs/tracking.md`). Elle vivra dans la couche HTTP,
- * qui dispose du contexte pour le faire. Ici, `upsert` écrit ce qu'on lui donne
- * et rend l'état précédent, précisément pour qu'une telle règle puisse être
- * appliquée au-dessus sans réécrire ce fichier.
+ * **Ce module détecte les conflits, il ne les résout pas.** `upsert` compare la
+ * révision annoncée par le client à celle qu'il détient, et refuse d'écrire si
+ * elles divergent — cette comparaison doit vivre ici, dans la transaction, car
+ * au-dessus elle serait sujette à une course. Mais la *résolution* (fusionner,
+ * demander, dupliquer) n'est pas de son ressort : elle appartient au client,
+ * seul à comprendre le format d'un dessin. Voir `docs/tracking.md`,
+ * « Conflits — détection côté serveur, fusion côté client ».
  *
  * Toutes les méthodes prennent `userSub` en premier argument : ce n'est pas une
  * commodité mais le cloisonnement lui-même, accordé à la clé primaire composite
@@ -37,9 +38,31 @@ export interface DrawingInput {
   name: string;
   createdAt: number;
   updatedAt: number;
+  /**
+   * Révision serveur sur laquelle cette écriture s'appuie.
+   *
+   * Absent signifie « je crois que ce dessin n'existe pas chez toi » : si le
+   * serveur en détient un, c'est un conflit. Un terminal qui a déjà synchronisé
+   * doit donc toujours la fournir. Le cas douteux — données locales survivantes
+   * jamais synchronisées — est traité comme un conflit à dessein : les deux
+   * versions ont bien divergé, et si elles sont en fait identiques la fusion
+   * côté client le constate sans rien demander.
+   */
+  baseRev?: number;
   payloadKey?: string | null;
   payloadSize?: number | null;
   thumbnail?: string | null;
+}
+
+/**
+ * Forme uniforme — `meta` décrit toujours ce que le serveur détient *après*
+ * l'appel, y compris en cas de conflit, où rien n'a été écrit. L'appelant n'a
+ * donc jamais à distinguer les cas pour savoir quoi renvoyer au client.
+ */
+export interface UpsertResult {
+  status: 'created' | 'updated' | 'conflict';
+  meta: DrawingMeta;
+  previous: DrawingMeta | null;
 }
 
 interface DrawingRow {
@@ -73,7 +96,7 @@ export interface DrawingStore {
    * Pas de paramètre d'horloge : `updated_at` vient du client, qui seul a vu la
    * modification se produire, et `rev` donne déjà l'ordre côté serveur.
    */
-  upsert(userSub: string, input: DrawingInput): { meta: DrawingMeta; previous: DrawingMeta | null };
+  upsert(userSub: string, input: DrawingInput): UpsertResult;
   softDelete(userSub: string, id: string, now?: number): DrawingMeta | null;
   /** Plus haute révision attribuée à ce compte. 0 si le compte n'a rien. */
   latestRev(userSub: string): number;
@@ -157,9 +180,16 @@ export function createDrawingStore(db: Db): DrawingStore {
     upsert(userSub, input) {
       // Transaction : lire la révision courante puis écrire doivent être
       // indivisibles, sous peine d'attribuer deux fois la même à ce compte.
-      const run = db.transaction(() => {
+      const run = db.transaction((): UpsertResult => {
         const existingRow = selectOne.get(userSub, input.id) as DrawingRow | undefined;
         const previous = existingRow ? toMeta(existingRow) : null;
+
+        // Comparaison-puis-écriture : indivisible, sinon deux clients lisant la
+        // même révision passeraient tous deux le contrôle.
+        if (previous && input.baseRev !== previous.rev) {
+          return { status: 'conflict', meta: previous, previous };
+        }
+
         const rev = nextRev(userSub);
 
         const params = {
@@ -183,7 +213,7 @@ export function createDrawingStore(db: Db): DrawingStore {
         }
 
         const row = selectOne.get(userSub, input.id) as DrawingRow;
-        return { meta: toMeta(row), previous };
+        return { status: previous ? 'updated' : 'created', meta: toMeta(row), previous };
       });
 
       return run();

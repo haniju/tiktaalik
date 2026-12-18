@@ -376,6 +376,52 @@ sont légères (métadonnées seules), mais le payload S3 correspondant devra, l
 et pas avant que tous les terminaux connus aient vu la suppression, sans quoi l'un d'eux
 redemanderait un contenu disparu.
 
+### Conflits — détection côté serveur, fusion côté client
+
+**Décidé le 2026-12-18.** Quand deux terminaux ont modifié le même dessin chacun hors ligne,
+la règle est : **fusionner si les modifications portent sur des couches différentes, demander
+à l'utilisateur si elles portent sur les mêmes.**
+
+Le partage des rôles est la part structurante de cette décision :
+
+**Le serveur détecte, il ne fusionne pas.** Toute écriture annonce la révision sur laquelle
+elle s'appuie (`baseRev`). Si la révision courante du dessin a dépassé celle-là, le serveur
+refuse (`409`) et rend l'état courant. Il n'ouvre jamais un payload.
+
+**Pourquoi pas sur le serveur** : fusionner exige de comprendre le format d'un dessin —
+parser `layers`, connaître `airbrush`, `text`, `image`, et suivre chaque évolution du modèle.
+Le payload cesserait d'être opaque, S3 cesserait d'être un simple magasin d'octets, et le BFF
+deviendrait solidaire du modèle de données du front : toute évolution de `DrawLayer`
+imposerait un déploiement serveur coordonné. Côté client, la même logique est une fonction
+pure, testable en Vitest, qui vit à côté des types qu'elle manipule.
+
+**Ce qui rend la fusion possible** : chaque `DrawLayer` porte un `id` stable
+(`src/types/index.ts`), et la gomme retire la couche entière plutôt que d'amputer un tracé
+(`src/hooks/useCanvasGestures.ts`, `eraseAt`). Toute édition se ramène donc à trois verbes sur
+un `id` : ajout, retrait, modification.
+
+**L'ancêtre commun est indispensable.** Une couche présente d'un côté et absente de l'autre
+est ambiguë : *ajoutée ici* ou *effacée là-bas* ? Les deux produisent la même différence et
+appellent des décisions opposées. Il faut donc l'état de départ — mais **pas** une copie
+complète du dessin, qui doublerait l'occupation IndexedDB. Il suffit de conserver, par dessin
+synchronisé, un dictionnaire **`id de couche → empreinte du contenu`** : quelques octets par
+couche au lieu des tableaux de points. Croisé avec le payload serveur téléchargé au moment de
+la fusion, il donne exactement les trois verbes, de chaque côté.
+
+**Ce qui ne se fusionne pas** : `name`, `background`, `canvasConfig`, `gridSettings` sont des
+valeurs uniques, sans structure interne. Dernier écrivain pour celles-là — visibles d'un coup
+d'œil et corrigeables en deux secondes, contrairement à un tracé perdu.
+
+**Quand les couches se recoupent vraiment**, l'app demande **une fois pour le dessin**, jamais
+couche par couche, et l'option par défaut est « garder les deux versions » : le zéro-perte
+reste à un clic. Le cas est rare par construction — dessiner crée toujours un nouvel `id`,
+donc ne collisionne jamais ; seuls un déplacement, un redimensionnement, une édition de texte
+ou un effacement **portant sur une couche préexistante** peuvent se télescoper.
+
+Reste à décider : l'ordre de pile (`z-index`) du résultat quand les deux côtés ont ajouté des
+couches. Il faut une règle déterministe, sans quoi deux terminaux fusionnant le même couple
+obtiendraient des piles différentes et repartiraient en conflit.
+
 ## Cibles d'architecture (décisions en attente)
 
 ### Phase 2 — Jotai + atomWithReducer (ne pas implémenter avant décision explicite)

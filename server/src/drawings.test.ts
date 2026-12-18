@@ -1,7 +1,7 @@
 import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from './db.js';
-import { createDrawingStore, type DrawingInput } from './drawings.js';
+import { createDrawingStore, type DrawingInput, type DrawingStore } from './drawings.js';
 
 const ALICE = 'sub-alice';
 const BOB = 'sub-bob';
@@ -18,6 +18,20 @@ function input(id: string, overrides: Partial<DrawingInput> = {}): DrawingInput 
     updatedAt: 1_000,
     ...overrides,
   };
+}
+
+/**
+ * Réécriture par un terminal **à jour** : il annonce la révision qu'il détient.
+ * Sans cette annonce, le magasin signale un conflit — c'est tout l'objet du
+ * contrôle, et la raison pour laquelle aucun test ne peut réécrire naïvement.
+ */
+function rewrite(
+  s: DrawingStore,
+  sub: string,
+  id: string,
+  overrides: Partial<DrawingInput> = {},
+) {
+  return s.upsert(sub, input(id, { baseRev: s.get(sub, id)?.rev, ...overrides }));
 }
 
 describe('cloisonnement par compte', () => {
@@ -70,7 +84,8 @@ describe('upsert', () => {
     const first = s.upsert(ALICE, input('d1', { name: 'avant' }));
     assert.equal(first.previous, null);
 
-    const second = s.upsert(ALICE, input('d1', { name: 'après', updatedAt: 2_000 }));
+    const second = rewrite(s, ALICE, 'd1', { name: 'après', updatedAt: 2_000 });
+    assert.equal(second.status, 'updated');
     assert.equal(second.previous?.name, 'avant');
     assert.equal(second.meta.name, 'après');
   });
@@ -78,7 +93,7 @@ describe('upsert', () => {
   test('conserve la date de création d\'origine', () => {
     const s = store();
     s.upsert(ALICE, input('d1', { createdAt: 1_000 }));
-    const { meta } = s.upsert(ALICE, input('d1', { createdAt: 9_999, updatedAt: 2_000 }));
+    const { meta } = rewrite(s, ALICE, 'd1', { createdAt: 9_999, updatedAt: 2_000 });
 
     assert.equal(meta.createdAt, 1_000);
   });
@@ -86,7 +101,7 @@ describe('upsert', () => {
   test('chaque écriture consomme une révision', () => {
     const s = store();
     assert.equal(s.upsert(ALICE, input('d1')).meta.rev, 1);
-    assert.equal(s.upsert(ALICE, input('d1')).meta.rev, 2);
+    assert.equal(rewrite(s, ALICE, 'd1').meta.rev, 2);
     assert.equal(s.upsert(ALICE, input('d2')).meta.rev, 3);
   });
 
@@ -95,7 +110,7 @@ describe('upsert', () => {
     s.upsert(ALICE, input('d1'));
     s.softDelete(ALICE, 'd1');
 
-    const { meta } = s.upsert(ALICE, input('d1', { updatedAt: 3_000 }));
+    const { meta } = rewrite(s, ALICE, 'd1', { updatedAt: 3_000 });
     assert.equal(meta.deletedAt, null);
     assert.deepEqual(s.list(ALICE).map(d => d.id), ['d1']);
   });
@@ -105,6 +120,79 @@ describe('upsert', () => {
     const { meta } = s.upsert(ALICE, input('d1'));
     assert.equal(meta.payloadKey, null);
     assert.equal(meta.payloadSize, null);
+  });
+});
+
+describe('détection de conflit', () => {
+  test('une écriture appuyée sur une révision dépassée est refusée', () => {
+    const s = store();
+    s.upsert(ALICE, input('d1', { name: 'origine' }));
+    const vue = s.get(ALICE, 'd1')!.rev; // ce que le téléphone a emporté hors ligne
+
+    rewrite(s, ALICE, 'd1', { name: 'depuis la tablette' }); // la tablette publie
+
+    const result = s.upsert(ALICE, input('d1', { name: 'depuis le téléphone', baseRev: vue }));
+    assert.equal(result.status, 'conflict');
+    assert.equal(s.get(ALICE, 'd1')?.name, 'depuis la tablette');
+  });
+
+  // Sans quoi le client n'aurait pas de quoi fusionner : il doit savoir sur quoi
+  // il est tombé, et à quelle révision se rattacher ensuite.
+  test('le refus rend l\'état serveur courant', () => {
+    const s = store();
+    s.upsert(ALICE, input('d1', { name: 'origine' }));
+    rewrite(s, ALICE, 'd1', { name: 'à jour' });
+    const courant = s.get(ALICE, 'd1')!;
+
+    const result = s.upsert(ALICE, input('d1', { name: 'périmé', baseRev: 1 }));
+    assert.deepEqual(result.meta, courant);
+    assert.deepEqual(result.previous, courant);
+  });
+
+  test('un refus ne consomme pas de révision', () => {
+    const s = store();
+    s.upsert(ALICE, input('d1'));
+    const avant = s.latestRev(ALICE);
+
+    s.upsert(ALICE, input('d1', { baseRev: 0 }));
+    assert.equal(s.latestRev(ALICE), avant);
+  });
+
+  // Un terminal qui croit créer alors que le serveur détient déjà le dessin a,
+  // de fait, divergé — même si les deux contenus se révèlent identiques.
+  test('réécrire sans annoncer de révision est un conflit', () => {
+    const s = store();
+    s.upsert(ALICE, input('d1'));
+
+    assert.equal(s.upsert(ALICE, input('d1')).status, 'conflict');
+  });
+
+  test('une création n\'est jamais en conflit', () => {
+    const s = store();
+    assert.equal(s.upsert(ALICE, input('neuf')).status, 'created');
+    assert.equal(s.upsert(ALICE, input('autre', { baseRev: 3 })).status, 'created');
+  });
+
+  // Le conflit est propre à un compte : la révision d'Alice ne régit pas Bob.
+  test('la révision d\'un compte ne bloque pas l\'autre', () => {
+    const s = store();
+    s.upsert(ALICE, input('meme-id'));
+    rewrite(s, ALICE, 'meme-id');
+
+    assert.equal(s.upsert(BOB, input('meme-id')).status, 'created');
+  });
+
+  // C'est ainsi qu'un terminal resté hors ligne apprend la suppression plutôt
+  // que de la piétiner.
+  test('écrire sur un dessin supprimé ailleurs est un conflit', () => {
+    const s = store();
+    s.upsert(ALICE, input('d1'));
+    const vue = s.get(ALICE, 'd1')!.rev;
+    s.softDelete(ALICE, 'd1', 7_000);
+
+    const result = s.upsert(ALICE, input('d1', { baseRev: vue }));
+    assert.equal(result.status, 'conflict');
+    assert.equal(result.meta.deletedAt, 7_000);
   });
 });
 
@@ -172,7 +260,7 @@ describe('synchronisation incrémentale', () => {
     const s = store();
     s.upsert(ALICE, input('d1'));
     s.upsert(ALICE, input('d2'));
-    s.upsert(ALICE, input('d1', { updatedAt: 2_000 }));
+    rewrite(s, ALICE, 'd1', { updatedAt: 2_000 });
 
     assert.deepEqual(s.list(ALICE, { sinceRev: 0 }).map(d => d.id), ['d2', 'd1']);
   });
