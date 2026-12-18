@@ -316,6 +316,34 @@ d'authentification.
 > pas une restriction par client. Il n'y a rien à y désactiver — la sécurité vient du client
 > confidentiel et du fait que l'application ne demande jamais que `response_type=code`.
 
+## Métadonnées des dessins
+
+`src/drawings.ts`, migration 2. La table ne porte que ce qui doit être interrogeable —
+galerie, synchronisation incrémentale, suppressions ; le contenu (tracés, images) ira sur S3
+et n'est désigné que par `payload_key`, qui reste `NULL` tant que rien n'a été téléversé.
+
+**Clé primaire composite `(user_sub, id)`, et non `id` seul.** Les identifiants sont générés
+par le client, donc deux comptes peuvent présenter le même ; mais surtout cette forme rend le
+cloisonnement **structurel**. Aucune requête ne peut atteindre une ligne sans nommer son
+propriétaire, là où un `WHERE user_sub = ?` oublié sur une clé simple exposerait les dessins
+d'autrui sans rien casser de visible. Cinq tests exercent précisément ce cloisonnement.
+
+**`rev`, révision serveur par compte**, dérivée de `MAX(rev) + 1` dans la transaction
+d'écriture : une seule source de vérité, rien à réparer si une ligne est modifiée à la main.
+Elle donne l'ordre total que les horloges des clients ne peuvent pas fournir, et sert de
+curseur à la synchronisation (`list(sub, { sinceRev })`).
+
+**Suppression douce.** Une ligne effacée ne se raconte pas : sans `deleted_at`, un terminal
+hors ligne ne pourrait jamais apprendre qu'un dessin a disparu depuis un autre appareil. Les
+suppressions sont donc incluses dans les changements rendus par `sinceRev`. Resupprimer ne
+consomme pas de révision — sinon un client qui réémet une suppression ferait avancer le
+curseur de tous les autres sans rien leur apprendre.
+
+> **Ce module est un magasin, pas une politique.** Il n'arbitre aucun conflit : la règle qui
+> décide quelle version gagne n'est pas tranchée (voir `docs/tracking.md`). `upsert` rend
+> l'état précédent précisément pour qu'une telle règle s'applique au-dessus, dans la couche
+> HTTP, sans réécrire ce fichier.
+
 ## Sessions
 
 `src/sessions.ts`. Pattern BFF : le navigateur ne détient qu'un identifiant opaque de

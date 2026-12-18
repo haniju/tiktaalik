@@ -48,7 +48,11 @@ Sortie du stockage navigateur vers un BFF Node auto-hébergé, avec authentifica
 
 1. ✅ Squelette BFF — Fastify, statique, `/api/health`, proxy Vite. **Déployé en production le 2026-12-17** sur `archipels4`, derrière Traefik, à https://tiktaalikbeta.haniju.fr
 2. ✅ OIDC — socle SQLite + magasin de sessions (PR #4), flow Authorization Code + PKCE S256, refresh paresseux, 4 routes `/auth/*` et `/api/me` (PR #5). **Parcours complet éprouvé contre le vrai Authentik le 2026-12-17** sur la beta en production : redirection, échange du code, session, `/api/me` authentifié.
-3. ⬜ S3 + SQLite — CRUD dessins/images sur Garage, cloisonnement par `sub`, soft delete
+3. 🔨 S3 + SQLite — **socle métadonnées livré le 2026-12-18** : migration 2, table `drawings`
+   à clé primaire composite `(user_sub, id)`, révisions par compte, suppression douce,
+   synchronisation incrémentale par `sinceRev` (`server/src/drawings.ts`, 19 tests). Restent
+   les routes HTTP (en attente de la règle de conflit) et le stockage des payloads sur Garage
+   (**bloqué** par la Secret Access Key).
 4. ⬜ Bascule front — IndexedDB en réplique + outbox, upload one-shot de l'existant. `navigator.storage.persist()` **déjà fait** (avancé hors phase le 2026-12-17 suite à la perte de dessins, voir Issues connues)
 5. 🔨 Durcissement PWA — `navigateFallbackDenylist` **fait** (branche `feat/auth-front`) ; tests hors ligne en standalone à faire
 

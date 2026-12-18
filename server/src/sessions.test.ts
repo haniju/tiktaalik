@@ -163,8 +163,11 @@ describe('purgeExpired', () => {
 });
 
 describe('migrations', () => {
-  test('portent la base en version 1', () => {
-    assert.equal(db.pragma('user_version', { simple: true }), 1);
+  // La version attendue n'est pas écrite en dur : elle vaut le nombre de
+  // migrations, que `migrate` rend. Sans cela, ajouter une migration ferait
+  // échouer ces deux tests sans qu'aucune régression ait eu lieu.
+  test('portent la base à la dernière version', () => {
+    assert.equal(db.pragma('user_version', { simple: true }), migrate(db));
   });
 
   test('sont idempotentes : les rejouer n\'échoue pas et ne détruit rien', () => {
@@ -172,9 +175,9 @@ describe('migrations', () => {
 
     // Sans le garde-fou sur `user_version`, ce second appel échouerait sur un
     // « table sessions already exists » — ou pire, recréerait la table vide.
-    migrate(db);
+    const version = migrate(db);
 
-    assert.equal(db.pragma('user_version', { simple: true }), 1);
+    assert.equal(db.pragma('user_version', { simple: true }), version);
     assert.ok(store.get(s.id, T0 + 1000), 'la session survit');
   });
 });

@@ -27,6 +27,41 @@ const MIGRATIONS: string[] = [
   CREATE INDEX idx_sessions_expires_at ON sessions (expires_at);
   CREATE INDEX idx_sessions_user_sub   ON sessions (user_sub);
   `,
+
+  // 2 — métadonnées des dessins. Le contenu (tracés, images) vivra sur S3 ;
+  // cette table ne porte que ce qui doit être interrogeable : la galerie, la
+  // synchronisation incrémentale et les suppressions.
+  //
+  // ⚠️ Clé primaire composite `(user_sub, id)`, et non `id` seul. Les
+  // identifiants sont générés par le client : deux comptes peuvent présenter le
+  // même. Surtout, cette forme rend le cloisonnement **structurel** — aucune
+  // requête ne peut atteindre une ligne sans nommer son propriétaire, là où un
+  // `WHERE user_sub = ?` oublié sur une PK simple exposerait les dessins
+  // d'autrui sans rien casser de visible.
+  `
+  CREATE TABLE drawings (
+    user_sub     TEXT    NOT NULL,
+    id           TEXT    NOT NULL,
+    name         TEXT    NOT NULL,
+    created_at   INTEGER NOT NULL,
+    -- Horodatage du client : c'est lui qui a vu la modification se produire.
+    updated_at   INTEGER NOT NULL,
+    -- Suppression douce : un client hors ligne doit pouvoir apprendre qu'un
+    -- dessin a disparu ailleurs. Une ligne effacée ne se raconte pas.
+    deleted_at   INTEGER,
+    -- Révision serveur, incrémentée à chaque écriture. Donne un ordre total
+    -- que les horloges des clients ne peuvent pas fournir.
+    rev          INTEGER NOT NULL,
+    -- Clé S3 du contenu. NULL tant que le payload n'a pas été téléversé :
+    -- la métadonnée peut exister avant lui.
+    payload_key  TEXT,
+    payload_size INTEGER,
+    thumbnail    TEXT,
+    PRIMARY KEY (user_sub, id)
+  );
+  -- Synchronisation incrémentale : « ce qui a changé chez moi depuis rev N ».
+  CREATE INDEX idx_drawings_sync ON drawings (user_sub, rev);
+  `,
 ];
 
 /**
