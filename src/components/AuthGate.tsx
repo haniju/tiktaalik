@@ -34,6 +34,13 @@ const AUTH_REQUIRED = __AUTH_REQUIRED__;
 export function AuthGate({ children }: { children: ReactNode }) {
   const { status, knownUser, login, refresh } = useAuth();
 
+  // Porte de sortie pour le diagnostic : `#/debug` reste atteignable quel que
+  // soit l'état d'authentification. C'est précisément quand on ne peut pas
+  // entrer qu'on a besoin de lire le journal. Sans conséquence de sécurité —
+  // ce garde n'en est pas un (voir docs/authentication.md), et l'écran de
+  // diagnostic ne montre aucune donnée de dessin.
+  if (window.location.hash.indexOf('#/debug') === 0) return <>{children}</>;
+
   if (status === 'authenticated') return <>{children}</>;
 
   if (status === 'unavailable') {

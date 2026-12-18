@@ -8,6 +8,8 @@ import {
   fromPayload,
   type RemoteDrawingMeta,
 } from './syncApi';
+import { logDebug } from './debugLog';
+import { getActiveDrawing } from './syncSettings';
 import {
   getAllSyncStates,
   rememberSync,
@@ -46,6 +48,8 @@ export interface SyncReport {
   deletedLocally: string[];
   /** Dessins en attente d'arbitrage — rien n'a été perdu, rien n'est parti. */
   conflicts: string[];
+  /** Dessins volontairement laissés de côté : ouverts dans l'éditeur. */
+  skipped: string[];
   /**
    * Pourquoi la passe s'est arrêtée, si elle s'est arrêtée.
    * `null` = elle est allée au bout.
@@ -54,13 +58,21 @@ export interface SyncReport {
 }
 
 function emptyReport(): SyncReport {
-  return { pulled: [], pushed: [], merged: [], deletedLocally: [], conflicts: [], stoppedBecause: null };
+  return { pulled: [], pushed: [], merged: [], deletedLocally: [], conflicts: [], skipped: [], stoppedBecause: null };
 }
 
 export async function syncOnce(deps: SyncDeps): Promise<SyncReport> {
   const report = emptyReport();
+  const protectedId = getActiveDrawing();
+  const skipped = report.skipped;
+  logDebug('sync', 'passe démarrée', { protege: protectedId });
 
-  const listing = await listDrawings();
+  // ⚠️ `since=0` et non une liste complète : une liste complète EXCLUT les
+  // dessins supprimés (`selectAll` côté serveur), si bien qu'une suppression
+  // faite ailleurs n'arriverait jamais — pire, l'étape 3 verrait le dessin
+  // local « absent du serveur » et le republierait, ressuscitant ce qui avait
+  // été supprimé. `since=0` rend toutes les lignes, suppressions comprises.
+  const listing = await listDrawings(0);
   if (listing.kind !== 'ok') {
     report.stoppedBecause = listing.kind;
     return report;
@@ -88,6 +100,15 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncReport> {
 
   // 2. Ce que le serveur annonce.
   for (const remote of remotes.values()) {
+    // Le dessin ouvert dans l'éditeur est intouchable : l'écraser ferait
+    // disparaître les traits en cours, ou les ferait réécrire par-dessus ce
+    // qu'on vient de descendre. On le reprendra à la fermeture.
+    if (remote.id === protectedId) {
+      logDebug('sync', 'ignoré — ouvert dans l\'éditeur', { id: remote.id });
+      skipped.push(remote.id);
+      continue;
+    }
+
     const local = locals.get(remote.id);
     const state = states.get(remote.id) ?? null;
 
@@ -175,6 +196,7 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncReport> {
   // 3. Ce que ce terminal a et que le serveur ignore.
   for (const local of locals.values()) {
     if (remotes.has(local.id)) continue;
+    if (local.id === protectedId) { skipped.push(local.id); continue; }
     const state = states.get(local.id);
     // Un dessin connu du serveur mais absent de la liste a été supprimé là-bas
     // et déjà traité ci-dessus ; s'il reste un état, c'est qu'il est à envoyer.
@@ -182,6 +204,12 @@ export async function syncOnce(deps: SyncDeps): Promise<SyncReport> {
     if (stopped) return report;
   }
 
+  logDebug('sync', 'passe terminée', {
+    pulled: report.pulled.length, pushed: report.pushed.length,
+    merged: report.merged.length, supprimes: report.deletedLocally.length,
+    conflits: report.conflicts.length, ignores: report.skipped.length,
+    arret: report.stoppedBecause,
+  });
   return report;
 }
 

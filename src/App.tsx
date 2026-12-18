@@ -4,6 +4,7 @@ import { HomeScreen } from './components/HomeScreen';
 import { SketchScreenLoader } from './components/SketchScreenLoader';
 import { ProfileScreen } from './components/ProfileScreen';
 import { AuthGate } from './components/AuthGate';
+import { DebugScreen } from './components/DebugScreen';
 import { AuthProvider } from './hooks/useAuth';
 import { SyncProvider } from './hooks/useSync';
 import { migrateFromLocalStorage, isMigrationDone } from './utils/db';
@@ -111,6 +112,7 @@ export default function App() {
               <Route path="/" element={<HomeScreen />} />
               <Route path="/sketch/:id" element={<SketchScreenLoader />} />
               <Route path="/profile" element={<ProfileScreen />} />
+              <Route path="/debug" element={<DebugScreen />} />
             </Routes>
           </HashRouter>
         </SyncProvider>

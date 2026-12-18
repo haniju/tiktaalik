@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { syncOnce, type SyncReport } from '../utils/syncEngine';
 import { dbGetAllDrawings, dbPutDrawing, dbDeleteDrawing } from '../utils/db';
 import { useAuth } from './useAuth';
+import { isSyncEnabled } from '../utils/syncSettings';
+import { logDebug } from '../utils/debugLog';
 
 /**
  * Pilotage de la synchronisation : quand, et pas comment.
@@ -28,7 +30,7 @@ const PERIODIC_MS = 15 * 60 * 1000;
 /** Deux passes trop rapprochées ne diraient rien de neuf. */
 const MIN_INTERVAL_MS = 20 * 1000;
 
-export type SyncStatus = 'idle' | 'syncing' | 'offline' | 'conflicts';
+export type SyncStatus = 'idle' | 'syncing' | 'offline' | 'conflicts' | 'disabled';
 
 interface SyncContextValue {
   status: SyncStatus;
@@ -44,7 +46,10 @@ const SyncContext = createContext<SyncContextValue | null>(null);
 
 export function SyncProvider({ children }: { children: ReactNode }) {
   const { status: authStatus } = useAuth();
-  const [status, setStatus] = useState<SyncStatus>('idle');
+  // Lu une seule fois : changer l'interrupteur demande un rechargement, et
+  // c'est voulu — on ne veut pas qu'une passe démarre au milieu d'une session.
+  const [enabled] = useState(isSyncEnabled);
+  const [status, setStatus] = useState<SyncStatus>(enabled ? 'idle' : 'disabled');
   const [lastReport, setLastReport] = useState<SyncReport | null>(null);
 
   // Refs et non state : une passe en cours ne doit pas provoquer de rendu, et
@@ -59,8 +64,12 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const sync = useCallback(async () => {
     // Sans session, rien à synchroniser : le serveur répondrait 401 et on
     // afficherait un « hors ligne » trompeur.
+    if (!enabled) return;
     if (authRef.current !== 'authenticated') return;
-    if (running.current) return;
+    if (running.current) {
+      logDebug('sync', 'passe ignorée — une autre est en cours');
+      return;
+    }
 
     running.current = true;
     setStatus('syncing');
@@ -76,15 +85,16 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           : report.stoppedBecause !== null ? 'offline'
             : 'idle',
       );
-    } catch {
+    } catch (error) {
       // Une panne de synchronisation ne doit jamais remonter à l'app : les
       // dessins sont en local, l'utilisateur continue de travailler.
+      logDebug('sync', 'passe en échec', { message: String((error as Error)?.message ?? error) });
       setStatus('offline');
     } finally {
       running.current = false;
       lastRunAt.current = Date.now();
     }
-  }, []);
+  }, [enabled]);
 
   /** Déclencheur raisonné : ignore ce qui serait trop rapproché. */
   const syncIfDue = useCallback(() => {
@@ -97,6 +107,10 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (authStatus === 'authenticated') void sync();
   }, [authStatus, sync]);
+
+  useEffect(() => {
+    if (!enabled) logDebug('sync', 'désactivée (localStorage tk_sync absent)');
+  }, [enabled]);
 
   useEffect(() => {
     // `visibilitychange` → `hidden` est le seul signal de fermeture fiable sur

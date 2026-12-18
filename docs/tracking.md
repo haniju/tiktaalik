@@ -464,3 +464,38 @@ Référence : chaque ligne du gesture map spec correspond à une action nommée 
 
 - ESLint 14 erreurs restantes (vars inutilisées, `any` dans useToolState, catch vide)
 - Aucun test e2e réel (config Playwright présente mais 0 test — stubs supprimés)
+
+### Synchronisation désactivée par défaut (2026-12-18)
+
+**La synchronisation a détruit du travail en essai réel** : des couches ajoutées sur un
+terminal ont disparu après une passe. Elle est donc passée **opt-in** — `localStorage.tk_sync
+= 'on'`, ou la case dans `#/debug` — et le restera jusqu'à ce que la cause soit élucidée et
+couverte par des tests.
+
+Deux causes identifiées et corrigées, sans certitude qu'elles épuisent le sujet :
+
+1. **Le dessin ouvert dans l'éditeur était écrasable.** `SketchScreen` tient ses couches en
+   mémoire et les réécrit périodiquement ; une passe qui remplaçait la ligne IndexedDB pendant
+   ce temps faisait disparaître les traits en cours, ou se faisait écraser par
+   l'enregistrement suivant. Le dessin ouvert est désormais déclaré (`syncSettings.ts`,
+   `setActiveDrawing`) et le moteur le laisse intact.
+2. **La liste complète excluait les suppressions.** `syncOnce` appelait `listDrawings()` sans
+   curseur, et côté serveur une liste complète filtre `deleted_at IS NULL`. Une suppression
+   faite ailleurs n'arrivait donc jamais — pire, l'étape 3 voyait le dessin local « absent du
+   serveur » et le republiait, ressuscitant ce qui avait été supprimé. Corrigé en appelant
+   toujours `since=0`, qui rend toutes les lignes.
+
+### Blocages au démarrage — trois défauts de la même famille (2026-12-18)
+
+Symptôme commun : écran figé sur « Chargement », **sans aucune erreur**. Une promesse qui ne
+se résout jamais ne laisse aucune trace — c'est ce qui rend cette famille de bugs si coûteuse
+à diagnostiquer, et ce qui a motivé le journal de diagnostic (`debugLog.ts`, écran `#/debug`).
+
+1. `indexedDB.open` sans `onblocked` : `blocked` n'est ni `success` ni `error`.
+2. `openDB()` sans mémorisation de l'ouverture *en cours* : N connexions concurrentes au
+   démarrage, une seule mémorisée, les autres oubliées — et une connexion oubliée bloque la
+   montée de version suivante.
+3. `SketchScreenLoader` sans `.catch` : une lecture en échec laissait `loading` à `true`.
+
+**Règle à tenir** : tout `.then()` qui pilote un état de chargement doit avoir son `.catch()`,
+et toute ouverture d'IndexedDB doit traiter `blocked` et `versionchange`.

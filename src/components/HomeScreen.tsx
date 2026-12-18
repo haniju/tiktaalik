@@ -8,6 +8,7 @@ import { useDragToReorder } from '../hooks/useDragToReorder';
 import { useAuth } from '../hooks/useAuth';
 import { SyncIndicator } from './SyncIndicator';
 import { useSync } from '../hooks/useSync';
+import { logDebug } from '../utils/debugLog';
 import { AboutModal } from './AboutModal';
 import { getInstallPrompt, clearInstallPrompt, subscribeInstallPrompt } from '../utils/pwaInstall';
 import { buildBackup, downloadBackup, importFromFile } from '../utils/libraryBackup';
@@ -95,8 +96,12 @@ export function HomeScreen() {
   const loadDrawings = useCallback(() => {
     setLoading(true);
     setLoadError(null);
+    logDebug('home', 'lecture de la bibliothèque');
     storage.getAll()
-      .then(all => setDrawings(drawingOrder.applyOrder(all)))
+      .then(all => {
+        logDebug('home', 'bibliothèque lue', { dessins: all.length });
+        setDrawings(drawingOrder.applyOrder(all));
+      })
       .catch(e => {
         console.error('[home] lecture de la bibliothèque impossible', e);
         setLoadError(e instanceof Error ? e.message : null);
@@ -320,6 +325,10 @@ export function HomeScreen() {
                   </button>
                 </>
               )}
+              <div style={styles.dropdownSep} />
+              <button style={styles.dropdownItem} onClick={() => { setMenuOpen(false); navigate('/debug'); }}>
+                Diagnostic
+              </button>
             </div>
             </>
           )}

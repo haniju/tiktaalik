@@ -1,4 +1,5 @@
 import { Drawing, DrawLayer, ImageLayer } from '../types';
+import { logDebug } from './debugLog';
 
 const DB_NAME = 'tiktaalik_db';
 // v2 : ajout du store `sync`. Une montée de version n'ouvre `onupgradeneeded`
@@ -40,6 +41,7 @@ export function openDB(): Promise<IDBDatabase> {
   if (opening) return opening;
 
   opening = new Promise<IDBDatabase>((resolve, reject) => {
+    logDebug('db', 'ouverture demandée', { version: DB_VERSION });
     const req = indexedDB.open(DB_NAME, DB_VERSION);
 
     req.onupgradeneeded = () => {
@@ -53,6 +55,7 @@ export function openDB(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_SYNC)) {
         db.createObjectStore(STORE_SYNC, { keyPath: 'id' });
       }
+      logDebug('db', 'montée de version effectuée', { vers: DB_VERSION });
     };
 
     req.onsuccess = () => {
@@ -69,6 +72,10 @@ export function openDB(): Promise<IDBDatabase> {
         dbInstance = null;
       };
 
+      logDebug('db', 'ouverte', {
+        version: dbInstance.version,
+        stores: [...dbInstance.objectStoreNames],
+      });
       resolve(dbInstance);
     };
 
@@ -81,13 +88,17 @@ export function openDB(): Promise<IDBDatabase> {
     // aura relâché la base. Attendre en silence est la seule issue dont
     // l'utilisateur ne peut pas sortir.
     req.onblocked = () => {
+      logDebug('db', 'BLOQUÉE par une autre connexion');
       reject(new Error(
         'Base de données verrouillée par une autre fenêtre de Tiktaalik. ' +
         'Fermez les autres onglets ou l\'application installée, puis réessayez.',
       ));
     };
 
-    req.onerror = () => reject(req.error);
+    req.onerror = () => {
+      logDebug('db', 'erreur d\'ouverture', { message: String(req.error?.message ?? req.error) });
+      reject(req.error);
+    };
   });
 
   // Quoi qu'il arrive, l'ouverture cesse d'être « en cours ». Sur échec, le
