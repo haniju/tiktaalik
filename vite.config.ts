@@ -7,6 +7,15 @@ import { VitePWA } from 'vite-plugin-pwa';
 const { version } = JSON.parse(readFileSync('./package.json', 'utf-8'));
 const isBeta = process.env.VITE_BETA === 'true';
 
+// Ce build est-il servi par le BFF, donc adossé à des comptes ?
+//
+// Défaut `false`, et c'est délibéré : une variable oubliée doit produire une
+// application ouverte, pas une application qui enferme son utilisateur dehors.
+// Seul le Dockerfile — le seul chemin de build dont la sortie est servie par le
+// BFF — la met à `true`. Un build FTP vers l'hébergement statique, qui n'a aucun
+// backend à interroger, reste ainsi utilisable hors ligne sans appairage.
+const authRequired = process.env.VITE_AUTH_REQUIRED === 'true';
+
 export default defineConfig({
   plugins: [
     react(),
@@ -62,6 +71,7 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(version),
     __BUILD_TIME__: JSON.stringify(new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })),
     __IS_BETA__: JSON.stringify(isBeta),
+    __AUTH_REQUIRED__: JSON.stringify(authRequired),
   },
   build: {
     target: 'es2018',

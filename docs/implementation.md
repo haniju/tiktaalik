@@ -669,10 +669,14 @@ Le navigateur ne manipule **aucun jeton** : le BFF pose un cookie de session opa
 |---|---|---|
 | `authenticated` | passe | — |
 | `anonymous` | verrou | le serveur a répondu : la connexion est possible, donc exigible |
-| `unavailable` | **passe** | hors ligne, ou installation servie sans backend |
+| `unavailable` + appairage < 30 j | passe | appareil appairé : il travaille sur ses propres dessins |
+| `unavailable` + appairage absent ou périmé | verrou | rien ne rattache cet appareil à un compte |
+| `unavailable` + build sans backend | passe | aucun serveur à joindre, jamais |
 | `checking` | écran d'attente | ne jamais trancher avant de savoir |
 
-**`unavailable` laisse passer, y compris sur un appareil jamais appairé.** Le front ne peut pas distinguer « hors ligne une minute » de « cette installation n'a pas de backend » — et le domaine de production principal est précisément servi en statique, sans BFF. Verrouiller sur cette ambiguïté le rendrait inutilisable.
+**Le drapeau de build `__AUTH_REQUIRED__`** (`VITE_AUTH_REQUIRED`, posé par le `Dockerfile` seul) distingue la dernière ligne. Un build servi en statique n'a aucun backend : `unavailable` y est l'état normal et **permanent**, et exiger un appairage le condamnerait — personne ne pourrait jamais en obtenir un. Le défaut est `false` : une variable oubliée produit une application ouverte, jamais une application qui enferme son utilisateur dehors.
+
+**Sauvegarde de secours sur l'écran de verrou hors ligne.** Cet écran peut se dresser devant des dessins que l'utilisateur n'a nulle part ailleurs. Le bouton « Sauvegarder mes dessins » y lit l'IndexedDB locale sans réseau, et évite le seul scénario vraiment grave : des dessins pris au piège derrière un écran de connexion infranchissable. Il n'affaiblit rien — les données sont déjà sur l'appareil, et le verrou n'a jamais eu vocation à les protéger.
 
 > ⚠️ **Un garde côté client n'est pas un contrôle d'accès.** Il tombe dès qu'on coupe le réseau, et les données sont déjà sur l'appareil. La protection réelle est le cloisonnement par `sub` côté serveur (phase 3). Ne pas investir ici une confiance que ce composant ne peut pas porter.
 
@@ -682,7 +686,7 @@ Le navigateur ne manipule **aucun jeton** : le BFF pose un cookie de session opa
 
 Deux usages, l'un présent et l'autre à venir :
 
-- **Aujourd'hui** : différencier « Connexion requise » de « Session expirée », et nommer le compte attendu.
+- **Aujourd'hui** : conditionner l'accès hors ligne (`isPairingFresh`, 30 jours — accordés à la fenêtre glissante de la session serveur, au-delà de laquelle elle n'existe plus en base), différencier « Connexion requise » de « Session expirée », et nommer le compte attendu.
 - **Phase 4** : marquer la réplique locale au nom de son propriétaire. Sans ce marquage, deux comptes sur un même terminal mélangeraient leurs bibliothèques, et une déconnexion laisserait celle du précédent lisible sur l'appareil.
 
 **L'appairage n'est rompu que par une déconnexion explicite** — jamais par une session expirée ni par un IdP momentanément muet. Autrement, une indisponibilité passagère priverait l'appareil de son accès hors ligne pour une raison sans rapport.

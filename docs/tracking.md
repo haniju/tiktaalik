@@ -59,10 +59,13 @@ intestable là où l'application s'utilise. Se connecter ne met encore aucun des
 l'identité est établie, la synchronisation reste à faire.
 
 **Connexion rendue obligatoire à l'ouverture (2026-12-18)** — `AuthGate` : sans session,
-aucune route n'est rendue. Exception assumée : quand aucun serveur ne répond (`unavailable`),
-l'application s'ouvre en local. Le front ne peut pas distinguer « hors ligne » de
-« installation sans backend », et le domaine de production principal est servi en statique
-par Pulseheberg — un verrou strict le rendrait inutilisable.
+aucune route n'est rendue. Hors ligne, l'accès dépend de l'appairage local : un appareil vu
+connecté il y a moins de 30 jours passe, un appareil inconnu non.
+
+Le cas de l'hébergement **statique** (Pulseheberg, sans BFF) est traité par le drapeau de
+build `VITE_AUTH_REQUIRED`, que seul le `Dockerfile` pose. Sans lui, `unavailable` y serait
+permanent et aucun appairage ne serait jamais possible : le verrou condamnerait le domaine.
+Défaut `false` — une variable oubliée ouvre l'application, elle n'enferme personne dehors.
 
 ⚠️ **Ce verrou ne protège aucune donnée** : il tombe en coupant le réseau, et les dessins
 sont déjà sur l'appareil. La protection réelle reste le cloisonnement par `sub` côté serveur
@@ -82,6 +85,11 @@ Trois chantiers que l'identité rend obligatoires et qui n'existent pas (à déc
    sous peine de les rendre inaccessibles.
 3. **Règle de conflit.** Deux terminaux modifiant le même dessin hors ligne : qui gagne ?
    Ça ne s'improvise pas après coup.
+4. **Expiration de l'appairage et travail non synchronisé.** Quand l'appairage de 30 jours
+   tombe, la réplique locale peut contenir des dessins jamais poussés au serveur. Ils ne
+   doivent **jamais** être effacés à ce moment — la purge ne peut avoir lieu qu'après une
+   synchronisation confirmée. Le garde-fou provisoire est le bouton de sauvegarde sur
+   l'écran de verrou hors ligne.
 
 **Pas de changement de mot de passe dans l'application, et ce n'est pas un reste à faire** :
 en OIDC l'application ne voit jamais le mot de passe. L'écran Profil renvoie vers la page

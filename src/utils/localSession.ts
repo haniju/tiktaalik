@@ -17,6 +17,15 @@
 
 const KEY = 'tk_last_user';
 
+/**
+ * Durée de validité de l'appairage hors ligne — 30 jours.
+ *
+ * Accordée à la fenêtre glissante de la session côté serveur : au-delà, la
+ * session n'existerait de toute façon plus en base, et laisser l'appareil
+ * ouvert reviendrait à lui accorder un accès que le serveur refuserait.
+ */
+export const PAIRING_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
 export interface KnownUser {
   sub: string;
   /** Pour l'affichage hors ligne, où `/api/me` ne répond pas. */
@@ -44,6 +53,18 @@ export function getKnownUser(): KnownUser | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * L'appairage est-il encore valable pour un accès hors ligne ?
+ *
+ * Une horloge en avance au moment de l'écriture donnerait un `seenAt` futur :
+ * traité comme frais plutôt que comme expiré, parce qu'un appareil réellement
+ * appairé ne doit pas se fermer sur un décalage d'horloge.
+ */
+export function isPairingFresh(known: KnownUser | null, now: number = Date.now()): boolean {
+  if (!known) return false;
+  return now - known.seenAt < PAIRING_MAX_AGE_MS;
 }
 
 /**

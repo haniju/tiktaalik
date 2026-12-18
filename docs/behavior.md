@@ -94,7 +94,14 @@ Si l'appareil a déjà été connecté, l'écran annonce « Session expirée » 
 
 Une fois connecté, le menu ☰ affiche **« Mon compte »** sous un séparateur, qui ouvre l'écran Profil.
 
-**Exception : hors ligne et installations sans serveur.** Quand aucun serveur ne répond — réseau coupé, backend arrêté, ou application servie en statique sans backend — l'application s'ouvre normalement sur les dessins de l'appareil, sans verrou. Deux raisons : les dessins sont enregistrés localement et doivent rester accessibles là où ils sont ; et l'application ne peut pas distinguer « hors ligne une minute » de « cette installation n'a pas de comptes ». Verrouiller sur cette ambiguïté enfermerait l'utilisateur dehors avec ses dessins de l'autre côté.
+**Hors ligne.** Quand le serveur ne répond pas, l'accès dépend de ce que l'appareil sait de son propriétaire :
+
+- **Appareil connecté au moins une fois dans les 30 derniers jours** → l'application s'ouvre normalement sur ses dessins. C'est le cas d'usage courant : dessiner dans le métro, en avion, ou pendant une panne du serveur.
+- **Appareil jamais connecté, ou connecté il y a plus de 30 jours** → écran « Serveur injoignable », avec « Réessayer ». Il faut une première connexion en ligne pour appairer l'appareil. Cet écran offre néanmoins **« Sauvegarder mes dessins »**, qui fonctionne sans réseau : des dessins ne doivent jamais se retrouver piégés derrière un écran de connexion infranchissable.
+
+Chaque ouverture réussie en ligne repousse ces 30 jours.
+
+**Installations sans comptes.** Une version de l'application servie sans serveur — hébergement statique — ne verrouille rien : elle n'a aucun serveur à interroger, et s'utilise comme avant l'existence des comptes.
 
 > ⚠️ Ce verrou **ne protège pas les données** : il se contourne en coupant le réseau, et les dessins sont de toute façon déjà sur l'appareil. C'est un cadrage d'usage, pas une mesure de sécurité. La protection réelle viendra du cloisonnement par compte côté serveur.
 

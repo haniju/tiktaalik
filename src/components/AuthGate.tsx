@@ -1,7 +1,10 @@
-import { type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useAuth } from '../hooks/useAuth';
+import { isPairingFresh } from '../utils/localSession';
+import { buildBackup, downloadBackup } from '../utils/libraryBackup';
 
 const IS_BETA = __IS_BETA__;
+const AUTH_REQUIRED = __AUTH_REQUIRED__;
 
 /**
  * Verrou d'entrée : rien n'est accessible sans session.
@@ -18,21 +21,26 @@ const IS_BETA = __IS_BETA__;
  * |---|---|---|
  * | `authenticated` | passe | — |
  * | `anonymous` | verrou | le serveur a répondu : la connexion est possible, donc exigible |
- * | `unavailable` | passe | hors ligne, ou installation sans comptes (hébergement statique) |
+ * | `unavailable` + appairage frais | passe | appareil déjà appairé : il travaille sur ses propres dessins |
+ * | `unavailable` + appairage absent ou périmé | verrou | rien ne rattache cet appareil à un compte |
+ * | `unavailable` + build sans backend | passe | aucun serveur à interroger, jamais |
  * | `checking` | attente | ne jamais trancher avant de savoir |
  *
- * Le cas `unavailable` laisse volontairement passer, y compris sur un appareil
- * jamais appairé : le front ne peut pas distinguer « hors ligne une minute » de
- * « cette installation n'a pas de backend ». Verrouiller sur cette ambiguïté
- * rendrait l'application inutilisable là où elle est servie en statique, et
- * enfermerait l'utilisateur dehors avec ses dessins de l'autre côté — pour un
- * verrou qui, de toute manière, ne protège rien.
+ * `AUTH_REQUIRED` distingue le dernier cas : un build servi en statique n'a
+ * aucun serveur à joindre, et `unavailable` y est l'état normal et permanent.
+ * Sans cette distinction, exiger un appairage le condamnerait, personne ne
+ * pouvant jamais en obtenir un.
  */
 export function AuthGate({ children }: { children: ReactNode }) {
   const { status, knownUser, login, refresh } = useAuth();
 
-  if (status === 'authenticated' || status === 'unavailable') {
-    return <>{children}</>;
+  if (status === 'authenticated') return <>{children}</>;
+
+  if (status === 'unavailable') {
+    // Aucun backend dans ce build, ou appareil appairé récemment : on travaille
+    // en local sur les dessins de l'appareil.
+    if (!AUTH_REQUIRED || isPairingFresh(knownUser)) return <>{children}</>;
+    return <OfflineLocked expired={knownUser !== null} onRetry={refresh} />;
   }
 
   if (status === 'checking') {
@@ -88,6 +96,70 @@ export function AuthGate({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * Verrou hors ligne : serveur injoignable et appareil non appairé.
+ *
+ * ⚠️ **Cet écran peut se dresser devant des dessins que l'utilisateur n'a nulle
+ * part ailleurs.** D'où la sauvegarde de secours : elle ne lit que l'IndexedDB
+ * locale, ne demande aucun réseau, et évite le seul scénario vraiment grave —
+ * des dessins pris au piège derrière un écran de connexion qu'on ne peut pas
+ * franchir. Elle n'affaiblit rien : les données sont déjà sur l'appareil, et le
+ * verrou n'a jamais eu vocation à les protéger.
+ */
+function OfflineLocked({ expired, onRetry }: { expired: boolean; onRetry: () => void }) {
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  const handleBackup = async () => {
+    if (saving) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const backup = await buildBackup();
+      if (backup.drawings.length === 0) {
+        setSaveError('Aucun dessin à sauvegarder sur cet appareil.');
+      } else {
+        downloadBackup(backup);
+      }
+    } catch {
+      setSaveError('La sauvegarde a échoué — le stockage de l\'appareil n\'a pas répondu.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div style={styles.screen}>
+      <div style={styles.card}>
+        <p style={styles.logo}>
+          Tiktaalik
+          {IS_BETA && <span style={styles.beta}>BETA</span>}
+        </p>
+
+        <p style={styles.title}>Serveur injoignable</p>
+        <p style={styles.text}>
+          {expired
+            ? 'Cet appareil n\'a pas été connecté depuis plus de 30 jours. Il faut une connexion au serveur pour rouvrir l\'accès.'
+            : 'Cet appareil n\'est rattaché à aucun compte. Connecte-toi une première fois, avec du réseau, pour pouvoir ensuite travailler hors ligne.'}
+        </p>
+
+        <button style={styles.primaryBtn} onClick={onRetry}>Réessayer</button>
+
+        <div style={styles.separator} />
+
+        <p style={styles.footnote}>
+          Tes dessins sont intacts sur cet appareil. Tu peux les sauvegarder dans
+          un fichier dès maintenant, sans connexion.
+        </p>
+        <button style={styles.secondaryBtn} disabled={saving} onClick={handleBackup}>
+          {saving ? 'Sauvegarde en cours…' : 'Sauvegarder mes dessins'}
+        </button>
+        {saveError && <p style={styles.error}>{saveError}</p>}
+      </div>
+    </div>
+  );
+}
+
 const styles: Record<string, React.CSSProperties> = {
   screen: {
     width: '100%', height: '100%', display: 'flex', alignItems: 'center',
@@ -118,4 +190,6 @@ const styles: Record<string, React.CSSProperties> = {
     cursor: 'pointer', padding: '6px 10px', textDecoration: 'underline',
   },
   footnote: { fontSize: 12, color: '#999', lineHeight: 1.45, margin: '6px 0 0' },
+  separator: { height: 1, background: '#eee', width: '100%', margin: '8px 0 2px' },
+  error: { fontSize: 12, color: '#e63946', lineHeight: 1.45, margin: 0 },
 };

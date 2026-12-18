@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { rememberUser, getKnownUser, forgetUser } from './localSession';
+import { rememberUser, getKnownUser, forgetUser, isPairingFresh, PAIRING_MAX_AGE_MS } from './localSession';
 
 beforeEach(() => { localStorage.clear(); });
 
@@ -43,5 +43,36 @@ describe('localSession', () => {
   it('traite un marqueur sans `sub` comme une absence', () => {
     localStorage.setItem('tk_last_user', JSON.stringify({ label: 'A' }));
     expect(getKnownUser()).toBeNull();
+  });
+});
+
+describe('isPairingFresh', () => {
+  const now = 1_700_000_000_000;
+  const paired = (seenAt: number) => ({ sub: 'abc', label: 'A', seenAt });
+
+  it('refuse un appareil jamais appairé', () => {
+    expect(isPairingFresh(null, now)).toBe(false);
+  });
+
+  it('accepte un appairage du jour', () => {
+    expect(isPairingFresh(paired(now - 60_000), now)).toBe(true);
+  });
+
+  it('accepte un appairage de 29 jours', () => {
+    expect(isPairingFresh(paired(now - 29 * 24 * 60 * 60 * 1000), now)).toBe(true);
+  });
+
+  it('refuse un appairage de 31 jours — la session serveur n\'existe plus', () => {
+    expect(isPairingFresh(paired(now - 31 * 24 * 60 * 60 * 1000), now)).toBe(false);
+  });
+
+  it('refuse exactement à la limite', () => {
+    expect(isPairingFresh(paired(now - PAIRING_MAX_AGE_MS), now)).toBe(false);
+  });
+
+  // Une horloge en avance à l'écriture ne doit pas fermer l'accès d'un appareil
+  // réellement appairé.
+  it('accepte un horodatage futur plutôt que de le traiter comme périmé', () => {
+    expect(isPairingFresh(paired(now + 86_400_000), now)).toBe(true);
   });
 });

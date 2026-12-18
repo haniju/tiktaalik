@@ -26,6 +26,11 @@ COPY server/package.json server/package-lock.json ./server/
 RUN npm --prefix server ci --ignore-scripts
 
 COPY . .
+# Ce build-ci est servi par le BFF : l'accès hors ligne y exige un appareil
+# déjà appairé à un compte. Les builds destinés à l'hébergement statique, qui
+# n'ont aucun backend à interroger, ne portent pas cette variable et restent
+# ouverts — voir `authRequired` dans vite.config.ts.
+ENV VITE_AUTH_REQUIRED=true
 RUN npm run build && npm run server:build
 
 # ── Dépendances de production du BFF ─────────────────────────────────────────

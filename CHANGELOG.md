@@ -15,7 +15,8 @@
 ### Compte utilisateur (nouveau)
 
 - **Connexion requise à l'ouverture** : sans session, l'application présente un écran de connexion au lieu de l'accueil. L'authentification est déléguée à un fournisseur d'identité, l'application ne voit jamais le mot de passe
-- **Hors ligne, rien ne change** : quand aucun serveur ne répond, l'application s'ouvre normalement sur les dessins de l'appareil — ils y sont enregistrés, ils doivent y rester accessibles
+- **Hors ligne** : un appareil connecté au moins une fois dans les 30 derniers jours s'ouvre normalement sur ses dessins — métro, avion, panne du serveur. Chaque ouverture en ligne repousse ces 30 jours
+- Un appareil jamais connecté affiche « Serveur injoignable » hors ligne, mais permet quand même de **sauvegarder ses dessins dans un fichier** : aucun dessin ne doit rester piégé derrière un écran de connexion
 - **Mon compte** : écran affichant l'identité, avec déconnexion et accès à la page compte du fournisseur d'identité — c'est là que se changent mot de passe et double authentification
 - Après une session expirée, l'écran de connexion rappelle le compte concerné plutôt que de traiter l'utilisateur comme un inconnu
 - ⚠️ Se connecter ne met encore aucun dessin à l'abri : ils restent sur l'appareil. La sauvegarde en ligne viendra ensuite — d'ici là, « Sauvegarder mes dessins » reste le seul filet
